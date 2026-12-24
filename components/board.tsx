@@ -2,11 +2,26 @@
 import type { Moment } from "@/lib/types";
 
 const LINES: Record<NonNullable<Moment["board"]>, string[]> = {
-  shift: ["Av = λv", "Av − λv = 0", "(A − λI) v = 0"],
-  eigen: ["(A − λI) v = 0,  v ≠ 0", "so  det(A − λI) = 0", "solve for λ"],
-  multiplicity: ["det(A − λI) = (λ − 2)²(λ − 5)", "λ = 2,  multiplicity 2", "λ = 5,  multiplicity 1"],
-  span: ["span{v₁, v₂, v₃} = R²", "basis: {v₁, v₂}"],
+  island: ["10 loaves,  $10  =  $1 each", "10 loaves,  $20  =  $2 each"],
+  fuel: ["fuel up,  delivery up,", "every price up"],
+  debt: ["2025:  spent 110, earned 100", "2026:  spent 120, earned 100"],
+  shortage: ["want it: 10", "for sale: 5"],
 };
+
+/** A small picture of the board, for lists. */
+export function BoardThumb({ moment }: { moment: Pick<Moment, "board" | "photo"> }) {
+  if (moment.photo) return <img src={moment.photo} alt="" className="size-full object-cover" />;
+  if (!moment.board) return null;
+  return (
+    <span aria-hidden className="flex size-full flex-col justify-center bg-board px-1.5 font-hand text-[0.45rem] leading-[1.7] text-chalk">
+      {LINES[moment.board].map((line) => (
+        <span key={line} className="truncate">
+          {line}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 /** The board at that moment: a real photo, or a drawn example in the demo class. */
 export function Board({ moment }: { moment: Pick<Moment, "board" | "photo"> }) {

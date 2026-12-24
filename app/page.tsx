@@ -7,9 +7,9 @@ import type { Lecture, Moment } from "@/lib/types";
 const at = (h: number, m: number) => h * 60 + m;
 
 const lecture: Lecture = {
-  title: "Eigenvalues",
-  label: "Linear Algebra, week 9",
-  heading: "Week 9: Eigenvalues",
+  title: "Inflation",
+  label: "Economics 101, week 9",
+  heading: "Week 9: Inflation",
   start: at(10, 0),
   end: at(11, 15),
 };

@@ -57,7 +57,7 @@ export function NewClass() {
               setName(e.target.value);
               setProblem("");
             }}
-            placeholder="Linear Algebra"
+            placeholder="Economics 101"
             className="mt-2 block min-h-14 w-full rounded-lg border border-ink-soft px-4 text-xl placeholder:text-ink-soft"
           />
           <p role="alert" className="mt-2 min-h-6 font-semibold text-alert">

@@ -34,7 +34,7 @@ export interface Moment {
   status: Status;
   /** A few words someone who was lost chose to add. */
   words?: string;
-  board?: "eigen" | "shift" | "multiplicity" | "span";
+  board?: "island" | "fuel" | "debt" | "shortage";
   photo?: string;
   /** Ids of your own taps here. */
   taps: string[];
@@ -66,7 +66,7 @@ export interface ClassApi {
   latest(): Promise<DayView>;
   /** Resolves once the tap is safe on this phone. Sending may take longer. */
   tap(at: ClockMinutes): Promise<TapResult>;
-  addPhoto(tapId: string, photo: string): Promise<void>;
+  addPhoto(moment: Moment, photo: string): Promise<void>;
   undo(moment: Moment): Promise<void>;
   getMoment(id: string): Promise<Moment | null>;
   setWords(momentId: string, words: string): Promise<void>;
