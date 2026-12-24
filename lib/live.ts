@@ -263,16 +263,15 @@ function createLiveApi(code: string): ClassApi {
       void box().flush().then(changed);
       return { tapId: tap.id, at };
     },
-    async addPhoto(tapId, photo) {
+    async addPhoto(moment, photo) {
+      const tapId = moment.taps.at(-1);
+      if (!tapId) throw new Error("That tap is gone");
       if (box().setPhoto(tapId, photo)) {
         void box().flush().then(changed);
         return;
       }
-      const day = dayOf(new Date());
-      const { moments } = await loadDay(`?day=${day}`, "today");
-      const moment = moments.find((m) => m.taps.includes(tapId));
-      if (!moment) throw new Error("That tap is gone");
-      await call("POST", `/classes/${code}/taps`, { id: tapId, at: moment.at, day, photo });
+      const when = dateAt(moment.at);
+      await call("POST", `/classes/${code}/taps`, { id: tapId, at: when.toISOString(), day: dayOf(when), photo });
       changed();
     },
     async undo(moment) {

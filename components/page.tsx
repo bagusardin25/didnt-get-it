@@ -2,38 +2,28 @@
 
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { useClass } from "@/lib/class";
+import { Tabs } from "./tabs";
 
-type Props = { children: React.ReactNode; back?: { href: string; label: string }; exam?: boolean };
+type Props = { children: React.ReactNode; back?: { href: string; label: string } };
 
-const navLink = "flex min-h-11 items-center gap-2 rounded px-2 font-semibold hover:underline underline-offset-4";
-
-function ExamLink() {
-  const { base } = useClass();
+export function Page({ children, back }: Props) {
   return (
-    <Link href={`${base}/exam`} className={navLink}>
-      Before the exam
-    </Link>
-  );
-}
-
-export function Page({ children, back, exam }: Props) {
-  return (
-    <div className="min-h-dvh bg-paper sm:bg-desk sm:py-8">
-      <div className="mx-auto min-h-dvh w-full max-w-xl bg-paper px-5 pt-3 pb-16 sm:min-h-0 sm:rounded-2xl sm:px-9 sm:pt-6 sm:pb-12">
-        <nav aria-label="Main" className="-mx-2 mb-7 flex items-center justify-between">
-          {back ? (
-            <Link href={back.href} className={navLink}>
+    <div className="flex min-h-dvh flex-col bg-paper">
+      <div className="mx-auto w-full max-w-xl flex-1 px-5 pt-4 pb-12">
+        {back && (
+          <nav aria-label="Back" className="-ml-2 mb-3">
+            <Link
+              href={back.href}
+              className="flex min-h-11 w-fit items-center gap-2 rounded px-2 font-semibold underline-offset-4 hover:underline"
+            >
               <ArrowLeft aria-hidden className="size-5" />
               {back.label}
             </Link>
-          ) : (
-            <span />
-          )}
-          {exam && <ExamLink />}
-        </nav>
+          </nav>
+        )}
         <main>{children}</main>
       </div>
+      <Tabs />
     </div>
   );
 }
@@ -47,30 +37,34 @@ export function Loading() {
       <div aria-hidden className="animate-pulse space-y-4 motion-reduce:animate-none">
         <div className="h-5 w-2/5 rounded bg-desk" />
         <div className="h-24 w-4/5 rounded bg-desk" />
-        <div className="h-20 rounded bg-desk" />
-        <div className="h-16 rounded bg-desk" />
-        <div className="h-16 rounded bg-desk" />
+        <div className="h-32 rounded-xl bg-desk" />
+        <div className="h-32 rounded-xl bg-desk" />
       </div>
     </Page>
   );
 }
 
 export function LoadError({ problem, onRetry }: { problem: "missing" | "offline"; onRetry: () => void }) {
-  if (problem === "missing") {
-    return (
-      <Page back={{ href: "/", label: "Start page" }}>
-        <h1 className="text-3xl font-extrabold tracking-tight">This class link doesn&rsquo;t work.</h1>
-        <p className="mt-3 text-lg text-ink-soft">Check it with whoever sent it. One wrong letter is enough.</p>
-      </Page>
-    );
-  }
+  const missing = problem === "missing";
   return (
-    <Page back={{ href: "/", label: "Start page" }}>
-      <h1 className="text-3xl font-extrabold tracking-tight">This class didn&rsquo;t load.</h1>
-      <p className="mt-3 text-lg text-ink-soft">Your marks are safe on this phone. Check your connection.</p>
-      <button type="button" onClick={onRetry} className="mt-6 min-h-12 rounded-lg bg-ink px-5 font-bold text-paper">
-        Load again
-      </button>
-    </Page>
+    <main className="mx-auto min-h-dvh max-w-xl bg-paper px-5 py-10">
+      <h1 className="text-3xl font-extrabold tracking-tight">
+        {missing ? <>This class link doesn&rsquo;t work.</> : <>This class didn&rsquo;t load.</>}
+      </h1>
+      <p className="mt-3 text-lg text-ink-soft">
+        {missing
+          ? "Check it with whoever sent it. One wrong letter is enough."
+          : "Your marks are safe on this phone. Check your connection."}
+      </p>
+      {missing ? (
+        <Link href="/" className="mt-6 inline-flex min-h-12 items-center rounded-lg bg-ink px-5 font-bold text-paper">
+          Start page
+        </Link>
+      ) : (
+        <button type="button" onClick={onRetry} className="mt-6 min-h-12 rounded-lg bg-ink px-5 font-bold text-paper">
+          Load again
+        </button>
+      )}
+    </main>
   );
 }

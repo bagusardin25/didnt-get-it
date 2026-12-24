@@ -40,7 +40,7 @@ export function WordsForm({ momentId }: { momentId: string }) {
             setWords(e.target.value);
             setProblem("");
           }}
-          placeholder="Why does it have to be zero?"
+          placeholder="Why not just print more money?"
           className="min-h-12 min-w-0 flex-[1_1_14rem] rounded-lg border border-ink-soft bg-paper px-3 text-lg placeholder:text-ink-soft"
         />
         <button

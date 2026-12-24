@@ -8,6 +8,7 @@ import { useClass, useQuery } from "@/lib/class";
 import { clock, crowd } from "@/lib/format";
 import type { Explanation, Status } from "@/lib/types";
 import { Board } from "./board";
+import { Coach } from "./coach";
 import { Composer } from "./composer";
 import { LoadError, Loading, Page } from "./page";
 import { WordsForm } from "./words-form";
@@ -37,7 +38,7 @@ function ExplanationItem({ item }: { item: Explanation }) {
 
 export function OneMoment({ id }: { id: string }) {
   const { api, base } = useClass();
-  const back = { href: `${base}/after`, label: "All moments" };
+  const back = { href: `${base}/after`, label: "After class" };
   const { data: moment, problem, reload } = useQuery((a) => a.getMoment(id), id);
   const [writing, setWriting] = useState(false);
   const [sent, setSent] = useState(false);
@@ -48,7 +49,7 @@ export function OneMoment({ id }: { id: string }) {
   if (moment === null) {
     return (
       <Page back={back}>
-        <h1 className="text-3xl font-extrabold tracking-tight">This moment isn&rsquo;t here anymore.</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight">This one isn&rsquo;t here anymore.</h1>
         <p className="mt-3 text-lg text-ink-soft">Whoever marked it may have undone the tap.</p>
       </Page>
     );
@@ -68,8 +69,21 @@ export function OneMoment({ id }: { id: string }) {
     }
   };
 
+  const board = (moment.photo || moment.board) && (
+    <div className="mt-8">
+      <Board moment={moment} />
+    </div>
+  );
+
   return (
-    <Page back={back} exam>
+    <Page back={back}>
+      <Coach step={3}>
+        {!moment.mine
+          ? "You understood this one. Explain it, and everyone who was lost here gets it."
+          : got
+            ? "Nice. It's off your exam list. Open Exam list to see what's left."
+            : "Read what a classmate wrote, then tell the app if you got it."}
+      </Coach>
       <p className="text-ink-soft">
         {clock(moment.at)}, {crowd(moment.count, moment.mine)}
       </p>
@@ -83,14 +97,15 @@ export function OneMoment({ id }: { id: string }) {
 
       {moment.mine && !moment.words && <WordsForm momentId={moment.id} />}
 
-      <div className="mt-6">
-        <Board moment={moment} />
-      </div>
+      {/* Once there is an explanation, it matters more than the board. */}
+      {!explained && board}
 
       {explained && (
         <section className="mt-8">
-          <h2 className="sr-only">Explanations</h2>
-          <ul className="space-y-4">
+          <h2 className="text-xl font-bold">
+            {moment.explanations.length === 1 ? "The explanation" : `${moment.explanations.length} explanations`}
+          </h2>
+          <ul className="mt-3 space-y-4">
             {moment.explanations.map((e) => (
               <ExplanationItem key={e.id} item={e} />
             ))}
@@ -100,14 +115,13 @@ export function OneMoment({ id }: { id: string }) {
 
       {!explained && moment.mine && (
         <p className="mt-8 text-lg">
-          <strong>No explanation yet.</strong> It will show up here when a classmate writes one. Until then it stays on
-          your exam list.
+          <strong>No explanation yet.</strong> When a classmate writes one, it shows up right here.
         </p>
       )}
 
       {moment.mine && (
         <fieldset className="mt-9">
-          <legend className="text-lg font-bold">Does it make sense now?</legend>
+          <legend className="text-xl font-bold">Do you get it now?</legend>
           <div className="mt-3 grid grid-cols-2 gap-3">
             {(["got-it", "lost"] as const).map((status) => {
               const on = moment.status === status;
@@ -126,19 +140,21 @@ export function OneMoment({ id }: { id: string }) {
                   }`}
                 >
                   {on && status === "got-it" && <Check aria-hidden className="size-5" strokeWidth={3} />}
-                  {status === "got-it" ? "Got it" : "Still lost"}
+                  {status === "got-it" ? "Got it" : "Not yet"}
                 </button>
               );
             })}
           </div>
           <p role="status" className="mt-3 text-ink-soft">
-            {failed ? "Not saved. Check your connection." : got ? "Off your exam list." : "On your exam list."}{" "}
+            {failed ? "Not saved. Check your connection." : got ? "Off your exam list." : "It stays on your exam list."}{" "}
             <Link href={`${base}/exam`} className="font-semibold text-ink underline underline-offset-4">
               See what&rsquo;s left
             </Link>
           </p>
         </fieldset>
       )}
+
+      {explained && board}
 
       {sent && (
         <p role="status" className="rise mt-9 rounded-xl bg-desk p-5 text-lg">
@@ -168,10 +184,12 @@ export function OneMoment({ id }: { id: string }) {
                   moment.mine ? "border-2 border-line hover:border-ink" : "bg-marker hover:brightness-95"
                 }`}
               >
-                I can explain this
+                {explained ? "Add your own explanation" : "I can explain this"}
               </button>
               <p className="mt-3 text-ink-soft">
-                {waiting === 1 ? "1 person is" : `${waiting} people are`} waiting on this. A minute is enough.
+                {explained
+                  ? "Another way to say it can help someone who still doesn't get it."
+                  : `${waiting === 1 ? "1 person is" : `${waiting} people are`} waiting for this. A minute is enough.`}
               </p>
             </>
           )}

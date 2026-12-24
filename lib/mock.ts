@@ -3,7 +3,7 @@ import type { ClassApi, ClockMinutes, DayView, Explanation, Lecture, Moment } fr
 
 /** Taps within this many minutes of a moment join it. */
 const JOIN_WINDOW = 1.5;
-const STORAGE_KEY = "didnt-get-it:demo:v3";
+const STORAGE_KEY = "didnt-get-it:demo:v4";
 
 const at = (h: number, m: number): ClockMinutes => h * 60 + m;
 
@@ -15,16 +15,16 @@ type DemoMoment = Moment & { day: DemoDay };
 
 const LECTURES: Record<DemoDay, Lecture> = {
   today: {
-    title: "Eigenvalues",
-    label: "Linear Algebra, week 9",
-    heading: "Week 9: Eigenvalues",
+    title: "Inflation",
+    label: "Economics 101, week 9",
+    heading: "Week 9: Inflation",
     start: at(10, 0),
     end: at(11, 15),
   },
   "week-7": {
-    title: "Span and basis",
-    label: "Linear Algebra, week 7",
-    heading: "Week 7: Span and basis",
+    title: "Supply and demand",
+    label: "Economics 101, week 7",
+    heading: "Week 7: Supply and demand",
     start: at(10, 0),
     end: at(11, 15),
   },
@@ -38,15 +38,15 @@ const SEED: DemoMoment[] = [
     day: "today",
     at: at(10, 12),
     count: 5,
-    mine: true,
+    mine: false,
     status: "lost",
     taps: [],
-    words: "Why λI and not just λ?",
-    board: "shift",
+    words: "Why did everything get expensive at the same time?",
+    board: "fuel",
     explanations: [
       simulated(
         "e-1",
-        "You can't subtract a plain number from a matrix, the shapes don't match. λI is the same number dressed up as a matrix. And λI times v is just λv, so nothing changes.",
+        "Almost everything travels by truck. When fuel gets expensive, every shop pays more for delivery, so they all raise prices around the same time.",
       ),
     ],
   },
@@ -58,12 +58,12 @@ const SEED: DemoMoment[] = [
     mine: false,
     status: "lost",
     taps: [],
-    words: "Why does the determinant have to be zero?",
-    board: "eigen",
+    words: "Why can't a poor country just print more money?",
+    board: "island",
     explanations: [
       simulated(
         "e-2",
-        "We want a v that isn't zero with (A − λI)v = 0. If A − λI could be undone, you'd undo it and get v = 0, which is the one answer we don't want. So it must not be undoable. That is exactly what det = 0 says.",
+        "Picture an island with 10 loaves of bread and $10. Each loaf costs $1. Print $10 more and there are still only 10 loaves, so now each one costs $2. Nobody got richer.",
       ),
     ],
   },
@@ -75,8 +75,8 @@ const SEED: DemoMoment[] = [
     mine: false,
     status: "lost",
     taps: [],
-    words: "What does multiplicity count?",
-    board: "multiplicity",
+    words: "Isn't a deficit the same thing as debt?",
+    board: "debt",
     explanations: [],
   },
   {
@@ -86,13 +86,13 @@ const SEED: DemoMoment[] = [
     count: 8,
     mine: true,
     status: "lost",
-    taps: [],
-    words: "Is span the same as basis?",
-    board: "span",
+    taps: ["seed-w7"],
+    words: "Why does a shortage push the price up?",
+    board: "shortage",
     explanations: [
       simulated(
         "e-3",
-        "Span is everywhere you can reach with your vectors. A basis is the smallest set that still reaches everywhere, with no spare vectors.",
+        "Ten people want it but only five can have it. Whoever offers more gets it, so the price climbs until only five people still want it.",
       ),
     ],
   },
@@ -186,8 +186,9 @@ export const mockApi: ClassApi = {
     return { tapId, at: when };
   },
 
-  async addPhoto(tapId, photo) {
-    patch((m) => m.taps.includes(tapId), () => ({ photo }));
+  async addPhoto(moment, photo) {
+    await wait(500);
+    patch((m) => m.id === moment.id, () => ({ photo }));
   },
 
   async undo(moment) {
