@@ -27,10 +27,14 @@ for (const path of ["/", "/new", "/class/demo", "/class/demo/after", "/class/dem
   check(`page ${path}`, response.status === 200, String(response.status));
 }
 
-const [ana, ben, helper] = [phone(), phone(), phone()];
+const [ana, ben, helper, late] = [phone(), phone(), phone(), phone()];
 const made = await call("POST", "/classes", null, { name: "Smoke test" });
 const code = made.data.code;
 check("start a class", made.status === 200 && !!code, `${made.ms} ms`);
+if (!code) {
+  console.log(`Can't go on without a class: ${made.data.error ?? made.status}`);
+  process.exit(1);
+}
 
 const tap = (device, secondsAgo) =>
   call("POST", `/classes/${code}/taps`, device, {
@@ -43,16 +47,29 @@ check("two phones, one moment", one.data.momentId && one.data.momentId === two_.
 
 const moment = one.data.momentId;
 check("add words", (await call("PUT", `/moments/${moment}/words`, ana, { words: "Why zero?" })).status === 200);
-const explained = await call("POST", `/moments/${moment}/explanations`, helper, { id: crypto.randomUUID(), text: "Because." });
+const open = await call("GET", `/classes/${code}/after`, helper);
+check("offered to someone who kept up", open.data.waiting?.[0]?.id === moment, `${open.ms} ms`);
+const explanation = crypto.randomUUID();
+const explained = await call("POST", `/moments/${moment}/explanations`, helper, { id: explanation, text: "Because." });
 check("a classmate explains", explained.status === 200);
+const news = async (device) => (await call("GET", `/news?classes=${code}`, device)).data.classes?.[0];
+check("news for whoever was lost", (await news(ben))?.explained === 1);
 
 const seen = await call("GET", `/moments/${moment}`, ben);
 check("the other phone sees it", seen.data.count === 2 && seen.data.explanations?.[0]?.text === "Because.", `${seen.ms} ms`);
+check("someone who didn't tap joins", (await call("POST", `/moments/${moment}/join`, late)).status === 200);
 check("no phone ids leak", ![ana, ben, helper].some((id) => JSON.stringify(seen.data).includes(id)));
 
-check("got it", (await call("PUT", `/moments/${moment}/status`, ana, { status: "got-it" })).status === 200);
+check("that helped", (await call("PUT", `/moments/${moment}/status`, ana, { status: "got-it", helpedBy: explanation })).status === 200);
+check("news for whoever explained", (await news(helper))?.thanks === 1);
 check("off my exam list", (await call("GET", `/classes/${code}/exam`, ana)).data.moments?.length === 0);
 check("still on the other list", (await call("GET", `/classes/${code}/exam`, ben)).data.moments?.length === 1);
+for (const path of [`/c/${code}`, `/c/${code}/m/${moment}`]) {
+  const html = await (await fetch(site + path)).text();
+  const image = /property="og:image" content="([^"]+)"/.exec(html)?.[1];
+  const picture = image && (await fetch(site + new URL(image).pathname));
+  check(`link preview ${path.includes("/m/") ? "for a spot" : "for the class"}`, picture?.headers.get("content-type") === "image/png");
+}
 check("a wrong link is refused", (await call("GET", "/classes/zzzzzzz/moments", ana)).status === 404);
 
 console.log(failed ? `${failed} failed` : `all good, class ${code}`);

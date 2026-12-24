@@ -4,7 +4,7 @@
 
 [Live app](https://didnt-get-it.vercel.app) · [Demo class](https://didnt-get-it.vercel.app/class/demo) · Built for [Cosmo Hacks 2026](https://cosmohacks.devpost.com/), College+ division
 
-![In class, after class, and one explained moment](docs/screens.png)
+![Tapping in class, the list after class, reading an explanation, and seeing that yours helped](docs/screens.png)
 
 ## The problem
 
@@ -16,16 +16,27 @@ So this app doesn't report to the lecturer. It connects the students who were lo
 
 ## How it works
 
-1. **In class.** One big button. Tap when you stop following, then keep listening.
-2. **After class.** See where you got lost and how many others did too. Nobody sees names.
-3. **One explanation.** Someone who got it explains it in text, a photo, or up to a minute of voice. Everyone who tapped there receives it.
-4. **Before the exam.** Whatever you still don't get is your study list.
+1. **In class.** One big button. Tap when you stop following, then keep listening. You see how many others got lost in the same minute, never who.
+2. **After class.** Your spots are on one side, spots you could explain on the other. Didn't tap but didn't get it either? Join a spot with one tap.
+3. **One explanation.** Someone who got it explains it in text, a photo, or up to a minute of voice. Everyone who was lost there receives it.
+4. **"That helped."** Every person is a stroke, and a stroke turns yellow when that person gets it. Whoever explained sees "5 people got it because of you". Still unclear? Ask again and the spot reopens.
+5. **Before the exam.** Whatever you still don't get is your study list, next to the spots where the class got stuck most.
 
-Any student can start a class and share the QR code. You scan it once per semester. There are no accounts.
+### Why someone would explain
+
+An app like this fails if nobody explains, so most of the design is about that moment.
+
+- People are asked right after someone helped them: "Someone explained this for you. Can you do one back?"
+- The button says how many people it reaches, a minute is enough, and it is fine not to be completely sure.
+- They find out that it worked, without points, rankings or names.
+- A spot nobody explained stays on offer after the next lecture.
+- Any spot can go to the class chat. The link preview shows the question and how many people are waiting.
+
+Any student can start a class and share the link, the QR code or the class code. You join once per semester. There are no accounts.
 
 ## Try it
 
-The [demo class](https://didnt-get-it.vercel.app/class/demo) works alone, and its classmates are simulated and labelled that way. For the real thing, [start a class](https://didnt-get-it.vercel.app/new) and open the link on two phones.
+The [demo class](https://didnt-get-it.vercel.app/class/demo) works alone and takes about a minute. Its classmates are simulated and labelled that way. For the real thing, [start a class](https://didnt-get-it.vercel.app/new) and open the link on two phones.
 
 ## Run it locally
 
@@ -54,21 +65,25 @@ node scripts/smoke.mjs <site>              # walk the whole path on a running si
 | Class pages are saved on the phone after the first visit | A class opens in a lecture hall without signal. Getting new explanations and saving "Got it" still need a connection. |
 | One lock per class and day while grouping | Phones that tap together end up in one moment, not several. |
 | A random id per phone, never returned by the server | Nobody can link two taps to the same person. A test checks this. |
+| Thanks belong to one explanation, once per person | The author gets a true number, and the explanation that helped most comes first. |
+| A follow-up question is stored apart from the first one | The first question still matches its explanation, and the spot goes back on the list. |
+| Notifications are opt-in, silent, and only sent to known push services | They may arrive during a lecture. The address comes from the phone, so the server checks where it points. |
 | Phones ask for news every 4 seconds | Simple, and fast enough for something you read after class. |
 | Two hours without a tap start a new lecture | A morning lecture and an afternoon lab stay apart, and nobody has to set anything up. |
 | Ten new classes an hour per network, and a daily limit on files | It keeps one script from filling the database. The network address is only stored as a hash that changes daily. |
-| Two reports hide an explanation for everyone | A small safeguard, since there are no accounts to moderate. |
+| Two reports hide an explanation or a question for everyone | A small safeguard, since there are no accounts to moderate. |
 
-`server/store.ts` holds the rules, `lib/outbox.ts` the unsent taps, `lib/sessions.ts` the split into lectures, and `public/sw.js` the saved pages. `tests/` covers the first three.
+`server/store.ts` holds the rules, `server/push.ts` the notifications, `lib/outbox.ts` the unsent taps, `lib/sessions.ts` the split into lectures, and `public/sw.js` the saved pages. `tests/` covers the first four.
 
-**Stack:** Next.js, React, TypeScript, Tailwind CSS, Postgres (Neon), Vercel.
+**Stack:** Next.js, React, TypeScript, Tailwind CSS, Postgres (Neon), web-push, Vercel. The link previews use Schibsted Grotesk ([SIL Open Font License](assets/OFL.txt)).
 
 ## Limits
 
 - Grouping uses time, not meaning. Two people can tap in the same minute for different reasons.
 - A class has to be opened once with signal before it works without it.
 - A lecture with more than two quiet hours in the middle would show up as two.
-- We haven't measured whether it improves understanding.
+- Notifications are a bonus. In our own runs in fresh Chrome profiles the push service accepted every message, but some didn't show up within 30 seconds. iPhone browsers only allow them for apps added to the Home Screen. The start page and the "New" badge don't depend on them.
+- We haven't measured whether it improves understanding, or whether people explain more because of the thanks.
 
 ## Use of AI
 
