@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useClass, useQuery } from "@/lib/class";
-import { MomentRow } from "./after-class";
+import { Coach } from "./coach";
+import { MomentCard } from "./moment-card";
 import { LoadError, Loading, Page } from "./page";
 
 export function ExamList() {
-  const { base } = useClass();
+  const { base, demo } = useClass();
   const { data: groups, problem, reload } = useQuery((api) => api.stillLost());
 
   if (problem && !groups) return <LoadError problem={problem} onRetry={reload} />;
@@ -15,42 +16,48 @@ export function ExamList() {
   const left = groups.reduce((n, g) => n + g.moments.length, 0);
 
   return (
-    <Page back={{ href: `${base}/after`, label: "Last class" }}>
-      <p className="text-ink-soft">Before the exam</p>
-      <h1 className="mt-2 text-[clamp(2rem,8.6vw,3rem)] leading-[1.04] font-extrabold tracking-[-0.03em]">
+    <Page>
+      <Coach step={4}>
+        {left === 0 ? "All clear. That's the whole app." : "Whatever you still don't get waits here until the exam."}
+      </Coach>
+      <h1 className="text-[clamp(2rem,8.6vw,3rem)] leading-[1.04] font-extrabold tracking-[-0.03em]">
         {left === 0 ? (
-          "Nothing left. You cleared everything you marked."
+          "Nothing left to study."
         ) : (
           <>
+            Study{" "}
             <span className="marked marked-draw">
               {left} {left === 1 ? "thing" : "things"}
             </span>{" "}
-            you still don&rsquo;t get.
+            before the exam.
           </>
         )}
       </h1>
       <p className="mt-4 text-lg text-ink-soft">
         {left === 0
-          ? "New marks from class will show up here."
-          : "You marked these in class. Study them first."}
+          ? "You got everything you marked. New marks from class show up here."
+          : "You marked these in class and haven't said “Got it” yet."}
       </p>
 
       {groups.map(({ lecture, moments }) => (
-        <section key={lecture.heading} className="mt-9">
+        <section key={lecture.heading} className="mt-8">
           <h2 className="text-xl font-bold">{lecture.heading}</h2>
-          <ul className="mt-1">
+          <ul className="mt-3 space-y-3">
             {moments.map((m) => (
-              <MomentRow key={m.id} moment={m} />
+              <MomentCard key={m.id} moment={m} />
             ))}
           </ul>
         </section>
       ))}
 
-      {left === 0 && (
-        <Link href={base} className="mt-8 inline-flex min-h-12 items-center rounded-lg bg-ink px-5 font-bold text-paper">
-          Back to class
-        </Link>
-      )}
+      <Link
+        href={demo ? "/new" : base}
+        className={`mt-8 flex min-h-14 items-center justify-center rounded-lg px-5 text-lg font-bold ${
+          demo ? "bg-ink text-paper" : "border-2 border-line hover:border-ink"
+        }`}
+      >
+        {demo ? "Start your own class" : "Back to class"}
+      </Link>
     </Page>
   );
 }
