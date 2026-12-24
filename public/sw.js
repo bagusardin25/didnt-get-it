@@ -1,6 +1,6 @@
 // Lets a class open in a lecture hall without signal.
 // Pages come from the network when there is one, and from this phone when there isn't.
-const PAGES = "pages-v1";
+const PAGES = "pages-v2";
 const FILES = "files-v1";
 const MAX_FILES = 200;
 const SLOW_MS = 4000;
@@ -80,6 +80,26 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   if (isFile(url)) event.respondWith(file(request));
   else if (request.mode === "navigate" && !url.pathname.startsWith("/api/")) event.respondWith(page(request));
+});
+
+/** Silent on purpose: this may arrive during a lecture. */
+self.addEventListener("push", (event) => {
+  const { title, body, url, tag } = event.data.json();
+  event.waitUntil(
+    self.registration.showNotification(title, { body, tag, silent: true, icon: "/icon-192.png", data: { url } }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data.url, self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const open = await self.clients.matchAll({ type: "window" });
+      const here = open.find((client) => client.url === url);
+      return here ? here.focus() : self.clients.openWindow(url);
+    })(),
+  );
 });
 
 self.addEventListener("message", (event) => {

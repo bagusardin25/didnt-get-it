@@ -31,7 +31,7 @@ const sendForReal: Send = (target, notice, { publicKey, privateKey }) =>
   sendNotification(target, JSON.stringify(notice), {
     vapidDetails: { subject: "https://didnt-get-it.vercel.app", publicKey, privateKey },
     TTL: 24 * HOUR,
-    urgency: "low",
+    urgency: "normal",
     timeout: 8000,
   });
 
@@ -85,6 +85,7 @@ async function deliver(db: Db, devices: string[], notice: Notice, send: Send) {
         // The phone turned notifications off or the app is gone.
         const status = (error as { statusCode?: number }).statusCode;
         if (status === 404 || status === 410) await db.query("delete from subscriptions where endpoint = $1", [endpoint]);
+        else console.error("Notification not sent:", status ?? "", (error as Error).message);
         throw error;
       }
     }),
@@ -97,7 +98,7 @@ type About = { course: string; name: string; at: Date | string; words: string | 
 async function about(db: Db, momentId: string) {
   const [row] = await db.query<About>(
     `select m.course, c.name, m.at,
-       (select q.body from questions q where q.moment_id = m.id
+       (select q.body from questions q where q.moment_id = m.id and not q.follow_up
           and (select count(*) from question_reports r where r.question_id = q.id) < 2
         order by q.created_at limit 1) as words
      from moments m join courses c on c.code = m.course where m.id = $1`,

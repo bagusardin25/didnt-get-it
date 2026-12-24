@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect } from "react";
+import { keepPushFresh } from "@/lib/push";
 
 const usable = () => process.env.NODE_ENV === "production" && "serviceWorker" in navigator;
 
-/** Turns on opening pages without signal. */
+/** Turns on opening pages without signal, and notifications for phones that asked for them. */
 export function Offline() {
   useEffect(() => {
-    if (usable()) void navigator.serviceWorker.register("/sw.js").catch(() => {});
+    if (usable()) void navigator.serviceWorker.register("/sw.js").then(keepPushFresh).catch(() => {});
   }, []);
   return null;
 }
