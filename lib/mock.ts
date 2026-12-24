@@ -152,7 +152,7 @@ export const mockApi: ClassApi = {
 
   async latest() {
     await wait();
-    return dayView("today");
+    return [dayView("today")];
   },
 
   async tap(when) {

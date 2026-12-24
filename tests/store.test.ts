@@ -160,3 +160,27 @@ test("bad input is refused", async () => {
     { status: 400 },
   );
 });
+
+test("one network can start ten classes an hour, and others are not affected", async () => {
+  const [mine, theirs] = [randomUUID(), randomUUID()];
+  const tries = await Promise.allSettled(Array.from({ length: 14 }, () => store.createCourse(db, "Spam", mine)));
+  assert.equal(tries.filter((t) => t.status === "fulfilled").length, store.MAX_CLASSES_PER_HOUR);
+  await assert.rejects(store.createCourse(db, "Spam", mine), { status: 429 });
+  assert.ok((await store.createCourse(db, "Real class", theirs)).code);
+  await db.query("update class_starts set at = now() - interval '61 minutes' where who = $1", [mine]);
+  assert.ok((await store.createCourse(db, "Later", mine)).code);
+});
+
+test("files stop at the daily limit, words don't", async () => {
+  const code = await newClass();
+  const { momentId } = await tap(code, phone(), "10:42:00");
+  await db.query("insert into media (id, mime, base64) select 'fill-' || i, 'image/png', '' from generate_series(1, $1::int) i", [
+    store.MAX_FILES_PER_DAY,
+  ]);
+  const photo = { mime: "image/png", base64: "AAAA" };
+  await assert.rejects(store.explain(db, momentId, phone(), { id: randomUUID(), photo }), { status: 403 });
+  const late = { id: randomUUID(), at: at("10:50:00"), day: DAY, photo };
+  assert.ok((await store.tap(db, code, phone(), late, NOW)).momentId, "the tap is kept without its photo");
+  await store.explain(db, momentId, phone(), { id: randomUUID(), text: "Words are fine." });
+  await db.query("delete from media where id like 'fill-%'");
+});

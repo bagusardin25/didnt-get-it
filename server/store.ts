@@ -8,6 +8,11 @@ export const HIDE_AFTER_REPORTS = 2;
 
 const CODE_LETTERS = "23456789abcdefghjkmnpqrstuvwxyz";
 const MAX_TAPS_PER_DAY = 100;
+/** A whole campus can share one address, so this is generous for people and small for scripts. */
+export const MAX_CLASSES_PER_HOUR = 10;
+export const MAX_CLASSES_PER_DAY = 300;
+/** Photos and voices per day on the whole site. The free database is small. */
+export const MAX_FILES_PER_DAY = 800;
 const HOUR = 3_600_000;
 
 export class Refused extends Error {
@@ -52,14 +57,35 @@ const clean = (text: unknown, max: number) =>
 async function saveMedia(query: Query, input: MediaInput | undefined, kind: "image" | "audio") {
   if (!input) return null;
   if (!input.mime.startsWith(`${kind}/`) || input.mime.includes("svg")) throw new Refused(400, "That file type isn't supported");
+  const [{ n }] = await query<{ n: number }>("select count(*)::int as n from media where created_at > now() - interval '1 day'");
+  if (n >= MAX_FILES_PER_DAY) throw new Refused(403, "Too many files today. Words still work.");
   const id = randomUUID();
   await query("insert into media (id, mime, base64) values ($1, $2, $3)", [id, input.mime, input.base64]);
   return id;
 }
 
-export async function createCourse(db: Db, rawName: unknown) {
+async function limitClasses(db: Db, who: string) {
+  await db.tx(async (query) => {
+    // One at a time, or a burst of requests would all see the same count.
+    await query("select pg_advisory_xact_lock(727275)");
+    await query("delete from class_starts where at < now() - interval '1 day'");
+    const [{ mine, all }] = await query<{ mine: number; all: number }>(
+      `select count(*) filter (where who = $1 and at > now() - interval '1 hour')::int as mine,
+              count(*)::int as all from class_starts`,
+      [who],
+    );
+    if (mine >= MAX_CLASSES_PER_HOUR || all >= MAX_CLASSES_PER_DAY) {
+      throw new Refused(429, "Too many new classes right now. Try again in an hour.");
+    }
+    await query("insert into class_starts (who) values ($1)", [who]);
+  });
+}
+
+/** `who` stands for the network a request came from. */
+export async function createCourse(db: Db, rawName: unknown, who?: string) {
   const name = clean(rawName, 60);
   if (!name) throw new Refused(400, "Give the class a name");
+  if (who) await limitClasses(db, who);
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = Array.from({ length: 7 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join("");
     const rows = await db.query("insert into courses (code, name) values ($1, $2) on conflict do nothing returning code", [
@@ -111,7 +137,7 @@ export async function tap(db: Db, code: string, device: string, input: TapInput,
       "select count(*)::int as n from taps t join moments m on m.id = t.moment_id where t.device = $1 and m.course = $2 and m.day = $3::date",
       [device, code, input.day],
     );
-    if (n >= MAX_TAPS_PER_DAY) throw new Refused(429, "That's a lot of taps for one day");
+    if (n >= MAX_TAPS_PER_DAY) throw new Refused(403, "That's a lot of taps for one day");
 
     const at = new Date(when).toISOString();
     const [near] = await query<{ id: string }>(
@@ -133,12 +159,17 @@ export async function tap(db: Db, code: string, device: string, input: TapInput,
       "insert into members (moment_id, device) values ($1, $2) on conflict (moment_id, device) do update set status = 'lost'",
       [momentId, device],
     );
+    // The tap matters more than its photo, so a refused photo doesn't lose the tap.
+    const photo = await saveMedia(query, input.photo, "image").catch((error) => {
+      if (error instanceof Refused) return null;
+      throw error;
+    });
     await query("insert into taps (id, moment_id, device, at, photo) values ($1, $2, $3, $4::timestamptz, $5)", [
       input.id,
       momentId,
       device,
       at,
-      await saveMedia(query, input.photo, "image"),
+      photo,
     ]);
     return { momentId };
   });

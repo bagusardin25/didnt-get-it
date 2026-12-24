@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { getDb, type Db } from "./db.ts";
 import { Refused, type MediaInput } from "./store.ts";
 
@@ -12,6 +13,13 @@ export function deviceOf(request: Request): string {
   const device = request.headers.get("x-device") ?? "";
   if (!UUID.test(device)) throw new Refused(400, "Missing phone id");
   return device;
+}
+
+/** A hash of the network address that can't be reversed and changes every day. */
+export function networkOf(request: Request): string {
+  const address = request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "";
+  const today = new Date().toISOString().slice(0, 10);
+  return createHash("sha256").update(`${today}|${process.env.DATABASE_URL ?? "local"}|${address}`).digest("hex");
 }
 
 export function uuid(value: unknown): string {

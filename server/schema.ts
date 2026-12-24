@@ -10,6 +10,14 @@ create table if not exists media (
   mime text not null,
   base64 text not null
 );
+alter table media add column if not exists created_at timestamptz not null default now();
+create index if not exists media_by_time on media (created_at);
+-- Who started a class lately, as a hash that changes every day. Only used for limits.
+create table if not exists class_starts (
+  who text not null,
+  at timestamptz not null default now()
+);
+create index if not exists class_starts_by_time on class_starts (at);
 create table if not exists moments (
   id text primary key,
   course text not null references courses(code) on delete cascade,

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Mansalva, Schibsted_Grotesk } from "next/font/google";
+import { Offline } from "@/components/offline";
 import "./globals.css";
 
 const schibsted = Schibsted_Grotesk({ variable: "--font-schibsted", subsets: ["latin"] });
@@ -15,7 +16,10 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${schibsted.variable} ${mansalva.variable} antialiased`}>
-      <body className="min-h-dvh">{children}</body>
+      <body className="min-h-dvh">
+        {children}
+        <Offline />
+      </body>
     </html>
   );
 }

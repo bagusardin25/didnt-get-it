@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { createClass } from "@/lib/live";
+import { createClass, HttpError } from "@/lib/live";
 
 export function NewClass() {
   const router = useRouter();
@@ -22,8 +22,10 @@ export function NewClass() {
     try {
       const { code } = await createClass(name);
       router.push(`/c/${code}/invite`);
-    } catch {
-      setProblem("The class wasn't created. Check your connection and try again.");
+    } catch (error) {
+      setProblem(
+        error instanceof HttpError ? error.message : "The class wasn't created. Check your connection and try again.",
+      );
       setBusy(false);
     }
   }

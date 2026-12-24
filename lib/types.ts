@@ -62,8 +62,8 @@ export interface DayView {
 
 export interface ClassApi {
   today(): Promise<DayView>;
-  /** The last day anyone tapped. */
-  latest(): Promise<DayView>;
+  /** Lectures on the last day anyone tapped, newest first. Never empty. */
+  latest(): Promise<DayView[]>;
   /** Resolves once the tap is safe on this phone. Sending may take longer. */
   tap(at: ClockMinutes): Promise<TapResult>;
   addPhoto(moment: Moment, photo: string): Promise<void>;
