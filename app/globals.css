@@ -1,0 +1,143 @@
+@import "tailwindcss";
+
+@theme {
+  --color-board: #16211c;
+  --color-board-raised: #213029;
+  --color-board-line: #3b4d44;
+  --color-chalk: #eef3ef;
+  --color-chalk-soft: #a9b8b0;
+  --color-paper: #ffffff;
+  --color-desk: #f3f5f3;
+  --color-ink: #16211c;
+  --color-ink-soft: #54615a;
+  --color-line: #d5dbd7;
+  --color-marker: #ffe03d;
+  --color-alert: #a3341f;
+}
+
+@theme inline {
+  --font-sans: var(--font-schibsted);
+  --font-hand: var(--font-mansalva);
+}
+
+html {
+  background: var(--color-desk);
+  color: var(--color-ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-ink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.on-board :focus-visible,
+.on-board:focus-visible {
+  outline-color: var(--color-marker);
+}
+
+/* A highlighter stroke behind words. */
+.marked {
+  --mark: 0.82em;
+  background-image: linear-gradient(
+    100deg,
+    transparent 0.3em,
+    var(--color-marker) 0.42em,
+    var(--color-marker) calc(100% - 0.4em),
+    transparent calc(100% - 0.2em)
+  );
+  background-size: 100% var(--mark);
+  background-position: 0 68%;
+  background-repeat: no-repeat;
+  color: var(--color-ink);
+  padding-inline: 0.22em;
+  margin-inline: -0.22em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* On the dark board the stroke has to cover the whole letter. */
+.on-board .marked {
+  --mark: 1.02em;
+  background-position: 0 55%;
+}
+
+.marked-draw {
+  animation: draw 700ms cubic-bezier(0.3, 0, 0.1, 1) both;
+}
+
+@keyframes draw {
+  from {
+    background-size: 0% var(--mark);
+  }
+}
+
+@keyframes swipe {
+  0% {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  45% {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+  55% {
+    transform: scaleX(1);
+    transform-origin: right;
+  }
+  100% {
+    transform: scaleX(0);
+    transform-origin: right;
+  }
+}
+
+.swipe {
+  animation: swipe 620ms cubic-bezier(0.5, 0, 0.1, 1) both;
+}
+
+@keyframes land {
+  from {
+    transform: translateY(70px) scaleY(1.8);
+    opacity: 0;
+  }
+}
+
+.land {
+  animation: land 420ms 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+
+.rise {
+  animation: rise 240ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}
