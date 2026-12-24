@@ -9,6 +9,7 @@ import { shrinkPhoto } from "@/lib/photo";
 import type { Moment, TapResult } from "@/lib/types";
 import { BoardThumb } from "./board";
 import { Coach } from "./coach";
+import { useKeepPages } from "./offline";
 import { LoadError } from "./page";
 import { Tabs } from "./tabs";
 
@@ -146,6 +147,8 @@ export function InClass() {
   const [says, setSays] = useState<{ text: string; key: number } | null>(null);
   const [fresh, setFresh] = useState(false);
   const [failure, setFailure] = useState("");
+
+  useKeepPages(data ? ["/", base, `${base}/after`, `${base}/exam`] : []);
 
   const mine = (data?.moments ?? []).filter((m) => m.mine).reverse();
   const newest = last && mine.find((m) => m.taps.includes(last.tapId));
