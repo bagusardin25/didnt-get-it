@@ -10,6 +10,8 @@ const DAY = "2027-01-05";
 const NOW = Date.parse("2027-01-05T12:00:00Z");
 const at = (time: string) => `2027-01-05T${time}Z`;
 const phone = () => randomUUID();
+/** The built-in database only counts whole milliseconds, and nobody types that fast. */
+const later = () => new Promise((resolve) => setTimeout(resolve, 5));
 const tap = (code: string, device: string, time: string, id = randomUUID()) =>
   store.tap(db, code, device, { id, at: at(time), day: DAY }, NOW);
 
@@ -19,6 +21,22 @@ before(async () => {
   db = url ? await connectPostgres(url, 1) : await openLocal("memory://");
 });
 after(() => db.close());
+
+test("a new server starts without waiting for a busy class", { skip: !process.env.TEST_DATABASE_URL }, async () => {
+  const busy = await connectPostgres(process.env.TEST_DATABASE_URL!, 1);
+  let started = false;
+  await busy.tx(async (query) => {
+    await query("insert into courses (code, name) values ($1, 'Busy')", [randomUUID()]);
+    await query("lock table moments, members, explanations in row exclusive mode");
+    const start = connectPostgres(process.env.TEST_DATABASE_URL!, 1).then((next) => {
+      started = true;
+      return next.close();
+    });
+    await Promise.race([start, new Promise((resolve) => setTimeout(resolve, 2000))]);
+  });
+  assert.ok(started);
+  await busy.close();
+});
 
 const newClass = async () => (await store.createCourse(db, "Linear Algebra")).code;
 
@@ -133,6 +151,7 @@ test("everyone who was lost can say why, once each, and change it", async () => 
   await tap(code, other, "10:42:05");
   await assert.rejects(store.ask(db, momentId, phone(), "spam"), { status: 403 });
   await store.ask(db, momentId, me, "Why zero?");
+  await later();
   await store.ask(db, momentId, other, "What is a determinant?");
   await store.ask(db, momentId, me, "Why does it have to be zero?");
   const seen = (await store.getMoment(db, momentId, other)).questions.map((q) => [q.text, q.mine]);
@@ -150,6 +169,7 @@ test("what is still unclear keeps the first question and opens the spot again", 
   const waiting = async () => (await store.afterClass(db, code, phone())).waiting.length;
   assert.deepEqual([(await store.getMoment(db, momentId, lost)).open, await waiting()], [false, 0]);
 
+  await later();
   await store.ask(db, momentId, lost, "But why can't it be one?", true);
   const again = await store.getMoment(db, momentId, helper);
   assert.deepEqual(again.questions.map((q) => [q.text, q.followUp]), [["Why zero?", false], ["But why can't it be one?", true]]);
