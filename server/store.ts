@@ -3,11 +3,14 @@ import type { Db, Query } from "./db.ts";
 
 /** Taps this close to the first tap of a moment belong to it. */
 export const JOIN_SECONDS = 90;
-/** An explanation reported by this many people is hidden from everyone. */
+/** Words reported by this many people are hidden from everyone. */
 export const HIDE_AFTER_REPORTS = 2;
 
 const CODE_LETTERS = "23456789abcdefghjkmnpqrstuvwxyz";
 const MAX_TAPS_PER_DAY = 100;
+const MAX_EXPLANATION = 600;
+/** Spots that still need an explanation stay on offer this long, counted from the last lecture so holidays don't matter. */
+const WAITING_DAYS = 21;
 /** A whole campus can share one address, so this is generous for people and small for scripts. */
 export const MAX_CLASSES_PER_HOUR = 10;
 export const MAX_CLASSES_PER_DAY = 300;
@@ -35,6 +38,15 @@ export interface ExplanationView {
   voice?: string;
   voiceSeconds?: number;
   mine: boolean;
+  /** How many people got it because of this one. */
+  helped: number;
+  helpedMe: boolean;
+}
+
+export interface QuestionView {
+  id: string;
+  text: string;
+  mine: boolean;
 }
 
 export interface MomentView {
@@ -42,9 +54,14 @@ export interface MomentView {
   day: string;
   at: string;
   count: number;
+  /** How many of them get it by now. */
+  got: number;
   mine: boolean;
   status: "lost" | "got-it";
-  words?: string;
+  /** What lost people, oldest first. */
+  questions: QuestionView[];
+  /** Something here changed for me since I last looked. */
+  fresh: boolean;
   photo?: string;
   /** Your own tap ids, so your phone can match what it sent. */
   taps: string[];
@@ -156,7 +173,7 @@ export async function tap(db: Db, code: string, device: string, input: TapInput,
       ]);
     }
     await query(
-      "insert into members (moment_id, device) values ($1, $2) on conflict (moment_id, device) do update set status = 'lost'",
+      "insert into members (moment_id, device) values ($1, $2) on conflict (moment_id, device) do update set status = 'lost', helped = null",
       [momentId, device],
     );
     // The tap matters more than its photo, so a refused photo doesn't lose the tap.
@@ -171,7 +188,42 @@ export async function tap(db: Db, code: string, device: string, input: TapInput,
       at,
       photo,
     ]);
+    await query("insert into phones (course, device) values ($1, $2) on conflict do nothing", [code, device]);
     return { momentId };
+  });
+}
+
+/** Opening a class is enough to be counted in it. */
+export async function enter(db: Db, code: string, device: string) {
+  const course = await getCourse(db, code);
+  await db.query("insert into phones (course, device) values ($1, $2) on conflict do nothing", [code, device]);
+  return { ...course, people: await countPeople(db, code) };
+}
+
+async function countPeople(db: Db, code: string) {
+  const [{ n }] = await db.query<{ n: number }>("select count(*)::int as n from phones where course = $1", [code]);
+  return n;
+}
+
+/** "I didn't get this either", for people who didn't tap in class. */
+export async function join(db: Db, momentId: string, device: string) {
+  await db.tx(async (query) => {
+    const [moment] = await query<{ course: string; day: string }>(
+      "select course, day::text as day from moments where id = $1 for update",
+      [momentId],
+    );
+    if (!moment) throw new Refused(404, "Moment not found");
+    const [{ n }] = await query<{ n: number }>(
+      "select count(*)::int as n from members x join moments m on m.id = x.moment_id where x.device = $1 and m.course = $2 and m.day = $3::date",
+      [device, moment.course, moment.day],
+    );
+    if (n >= MAX_TAPS_PER_DAY) throw new Refused(403, "That's a lot for one day");
+    // Whoever joins from this page has already seen what is on it.
+    await query("insert into members (moment_id, device, seen_at) values ($1, $2, now()) on conflict do nothing", [
+      momentId,
+      device,
+    ]);
+    await query("insert into phones (course, device) values ($1, $2) on conflict do nothing", [moment.course, device]);
   });
 }
 
@@ -180,7 +232,7 @@ export async function undo(db: Db, momentId: string, device: string) {
   await db.tx(async (query) => {
     await query("delete from taps where moment_id = $1 and device = $2", [momentId, device]);
     await query("delete from members where moment_id = $1 and device = $2", [momentId, device]);
-    await query("update moments set words = null, words_by = null where id = $1 and words_by = $2", [momentId, device]);
+    await query("delete from questions where moment_id = $1 and device = $2", [momentId, device]);
     await query(
       `delete from moments where id = $1
        and not exists (select 1 from members where moment_id = $1)
@@ -194,73 +246,150 @@ type MomentRow = {
   id: string;
   day: string;
   at: Date | string;
-  words: string | null;
   count: number;
+  got: number;
   status: "lost" | "got-it" | null;
+  helped: string | null;
+  seen_at: Date | string | null;
   photo: string | null;
   taps: string[] | null;
 };
 
+type ExplanationRow = {
+  id: string;
+  moment_id: string;
+  body: string;
+  photo: string | null;
+  voice: string | null;
+  voice_seconds: number | null;
+  mine: boolean;
+  helped: number;
+  thanks_seen: number;
+  created_at: Date | string;
+};
+
+/** Hidden once two people report it, and at once for whoever reports it. `$1` is the phone asking. */
+const shown = (alias: string, reports: "reports" | "question_reports", key: string) => `(
+  (select count(*) from ${reports} r where r.${key} = ${alias}.id) < ${HIDE_AFTER_REPORTS}
+  and not exists (select 1 from ${reports} r where r.${key} = ${alias}.id and r.device = $1))`;
+const EXPLANATION_SHOWN = shown("e", "reports", "explanation_id");
+const QUESTION_SHOWN = shown("q", "question_reports", "question_id");
+const HAS_PEOPLE = "exists (select 1 from members x where x.moment_id = m.id)";
+const MINE = "exists (select 1 from members x where x.moment_id = m.id and x.device = $1)";
+const RECENT = `m.day > (select max(l.day) from moments l where l.course = m.course) - ${WAITING_DAYS}`;
+const EXPLAINED = `exists (select 1 from explanations e where e.moment_id = m.id and ${EXPLANATION_SHOWN})`;
+/** Nobody can explain a time of day, so there has to be a question or a photo. */
+const EXPLAINABLE = `(exists (select 1 from questions q where q.moment_id = m.id and ${QUESTION_SHOWN})
+  or exists (select 1 from taps t where t.moment_id = m.id and t.photo is not null))`;
+
 async function views(db: Db, device: string, where: string, params: unknown[]): Promise<MomentView[]> {
   const rows = await db.query<MomentRow>(
-    `select m.id, m.day::text as day, m.at, m.words,
+    `select m.id, m.day::text as day, m.at, me.status, me.helped, me.seen_at,
        (select count(*)::int from members x where x.moment_id = m.id) as count,
-       (select x.status from members x where x.moment_id = m.id and x.device = $1) as status,
+       (select count(*)::int from members x where x.moment_id = m.id and x.status = 'got-it') as got,
        (select t.photo from taps t where t.moment_id = m.id and t.photo is not null order by t.at limit 1) as photo,
-       (select array_agg(t.id) from taps t where t.moment_id = m.id and t.device = $1) as taps
-     from moments m where ${where} order by m.day desc, m.at`,
+       (select array_agg(t.id order by t.at) from taps t where t.moment_id = m.id and t.device = $1) as taps
+     from moments m left join members me on me.moment_id = m.id and me.device = $1
+     where ${HAS_PEOPLE} and (${where}) order by m.day desc, m.at`,
     [device, ...params],
   );
   if (rows.length === 0) return [];
-  const explanations = await db.query<{
-    id: string;
-    moment_id: string;
-    body: string;
-    photo: string | null;
-    voice: string | null;
-    voice_seconds: number | null;
-    mine: boolean;
-  }>(
-    `select e.id, e.moment_id, e.body, e.photo, e.voice, e.voice_seconds, e.device = $1 as mine
-     from explanations e
-     where e.moment_id = any($2::text[])
-       and (select count(*) from reports r where r.explanation_id = e.id) < ${HIDE_AFTER_REPORTS}
-       and not exists (select 1 from reports r where r.explanation_id = e.id and r.device = $1)
-     order by e.created_at`,
-    [device, rows.map((r) => r.id)],
-  );
-  return rows.map((r) => ({
-    id: r.id,
-    day: r.day,
-    at: new Date(r.at).toISOString(),
-    count: r.count,
-    mine: r.status !== null,
-    status: r.status ?? "lost",
-    words: r.words ?? undefined,
-    photo: r.photo ?? undefined,
-    taps: r.taps ?? [],
-    explanations: explanations
-      .filter((e) => e.moment_id === r.id)
-      .map((e) => ({
+  const ids = rows.map((r) => r.id);
+  const [questions, explanations] = await Promise.all([
+    db.query<{ id: string; moment_id: string; body: string; mine: boolean }>(
+      `select q.id, q.moment_id, q.body, q.device = $1 as mine from questions q
+       where q.moment_id = any($2::text[]) and ${QUESTION_SHOWN} order by q.created_at, q.id`,
+      [device, ids],
+    ),
+    db.query<ExplanationRow>(
+      `select e.id, e.moment_id, e.body, e.photo, e.voice, e.voice_seconds, e.device = $1 as mine, e.thanks_seen, e.created_at,
+         (select count(*)::int from members x where x.helped = e.id) as helped
+       from explanations e where e.moment_id = any($2::text[]) and ${EXPLANATION_SHOWN}
+       order by helped desc, e.created_at`,
+      [device, ids],
+    ),
+  ]);
+  return rows.map((r) => {
+    const here = explanations.filter((e) => e.moment_id === r.id);
+    const lastLook = r.seen_at ? new Date(r.seen_at).getTime() : 0;
+    const news = here.some((e) =>
+      e.mine ? e.helped > e.thanks_seen : r.status === "lost" && new Date(e.created_at).getTime() > lastLook,
+    );
+    return {
+      id: r.id,
+      day: r.day,
+      at: new Date(r.at).toISOString(),
+      count: r.count,
+      got: r.got,
+      mine: r.status !== null,
+      status: r.status ?? "lost",
+      questions: questions.filter((q) => q.moment_id === r.id).map((q) => ({ id: q.id, text: q.body, mine: q.mine })),
+      fresh: news,
+      photo: r.photo ?? undefined,
+      taps: r.taps ?? [],
+      explanations: here.map((e) => ({
         id: e.id,
         text: e.body,
         photo: e.photo ?? undefined,
         voice: e.voice ?? undefined,
         voiceSeconds: e.voice_seconds ?? undefined,
         mine: e.mine,
+        helped: e.helped,
+        helpedMe: r.helped === e.id,
       })),
-  }));
+    };
+  });
+}
+
+/** Like `views`, but in the order of `pick`, a query for moment ids. */
+async function picked(db: Db, device: string, pick: string, params: unknown[]): Promise<MomentView[]> {
+  const ids = (await db.query<{ id: string }>(pick, [device, ...params])).map((r) => r.id);
+  if (!ids.length) return [];
+  const found = await views(db, device, "m.id = any($2::text[])", [ids]);
+  return ids.flatMap((id) => found.filter((m) => m.id === id));
 }
 
 /** One day of a class. Without a day, the last day anyone tapped. */
 export async function listDay(db: Db, code: string, device: string, day?: string) {
   const course = await getCourse(db, code);
   if (!day) {
-    const [last] = await db.query<{ day: string | null }>("select max(day)::text as day from moments where course = $1", [code]);
+    const [last] = await db.query<{ day: string | null }>(
+      `select max(m.day)::text as day from moments m where m.course = $1 and ${HAS_PEOPLE}`,
+      [code],
+    );
     day = last?.day ?? undefined;
   }
-  const moments = day ? await views(db, device, "m.course = $2 and m.day = $3::date", [code, day]) : [];
-  return { course, day, moments };
+  const [moments, people] = await Promise.all([
+    day ? views(db, device, "m.course = $2 and m.day = $3::date", [code, day]) : [],
+    countPeople(db, code),
+  ]);
+  return { course, people, day, moments };
+}
+
+/** A day, every other day there is, what still needs an explanation, and how much I helped. */
+export async function afterClass(db: Db, code: string, device: string, day?: string) {
+  const [view, days, waiting, [{ helped }]] = await Promise.all([
+    listDay(db, code, device, day),
+    db.query<{ day: string; count: number }>(
+      `select m.day::text as day, count(*)::int as count from moments m
+       where m.course = $1 and ${HAS_PEOPLE} group by m.day order by m.day desc limit 60`,
+      [code],
+    ),
+    picked(
+      db,
+      device,
+      `select m.id from moments m where m.course = $2 and ${RECENT}
+         and ${HAS_PEOPLE} and not ${MINE} and not ${EXPLAINED} and ${EXPLAINABLE}
+       order by (select count(*) from members x where x.moment_id = m.id) desc, m.at desc limit 6`,
+      [code],
+    ),
+    db.query<{ helped: number }>(
+      `select count(*)::int as helped from members x join explanations e on e.id = x.helped
+       join moments m on m.id = e.moment_id where m.course = $1 and e.device = $2`,
+      [code, device],
+    ),
+  ]);
+  return { ...view, days, waiting, helped };
 }
 
 export async function getMoment(db: Db, id: string, device: string) {
@@ -269,37 +398,107 @@ export async function getMoment(db: Db, id: string, device: string) {
   return moment;
 }
 
-export async function listStillLost(db: Db, code: string, device: string) {
+/** What I still don't get, what I got, and where the rest of the class got stuck most. */
+export async function examList(db: Db, code: string, device: string) {
   const course = await getCourse(db, code);
-  const moments = await views(
-    db,
-    device,
-    "m.course = $2 and exists (select 1 from members x where x.moment_id = m.id and x.device = $1 and x.status = 'lost')",
-    [code],
-  );
-  return { course, moments };
-}
-
-export async function setStatus(db: Db, id: string, device: string, status: unknown) {
-  if (status !== "lost" && status !== "got-it") throw new Refused(400, "Unknown status");
-  const rows = await db.query("update members set status = $3 where moment_id = $1 and device = $2 returning device", [
-    id,
-    device,
-    status,
+  const [mine, hardest] = await Promise.all([
+    views(db, device, `m.course = $2 and ${MINE}`, [code]),
+    picked(
+      db,
+      device,
+      `select m.id from moments m where m.course = $2 and not ${MINE} and ${EXPLAINABLE}
+         and (select count(*) from members x where x.moment_id = m.id) > 1
+       order by (select count(*) from members x where x.moment_id = m.id) desc, m.at desc limit 5`,
+      [code],
+    ),
   ]);
-  if (!rows.length) throw new Refused(403, "You didn't mark this moment");
+  return {
+    course,
+    moments: mine.filter((m) => m.status === "lost"),
+    done: mine.filter((m) => m.status === "got-it"),
+    hardest,
+  };
 }
 
-/** The first person who was lost to add words keeps them, and can change them. */
-export async function setWords(db: Db, id: string, device: string, raw: unknown) {
+export interface News {
+  code: string;
+  name: string;
+  /** Spots of mine that got an explanation I haven't seen. */
+  explained: number;
+  /** People who got it because of me since I last looked. */
+  thanks: number;
+  /** Spots nobody has explained yet. */
+  waiting: number;
+}
+
+export async function news(db: Db, codes: string[], device: string) {
+  return db.query<News>(
+    `select c.code, c.name,
+       (select count(*)::int from members x join moments m on m.id = x.moment_id
+         where m.course = c.code and x.device = $1 and x.status = 'lost' and exists (
+           select 1 from explanations e where e.moment_id = m.id and e.device <> $1
+             and e.created_at > coalesce(x.seen_at, 'epoch') and ${EXPLANATION_SHOWN})) as explained,
+       (select coalesce(sum(greatest(0, (select count(*) from members x where x.helped = e.id) - e.thanks_seen)), 0)::int
+         from explanations e join moments m on m.id = e.moment_id
+         where m.course = c.code and e.device = $1 and ${EXPLANATION_SHOWN}) as thanks,
+       (select count(*)::int from moments m
+         where m.course = c.code and ${RECENT}
+           and ${HAS_PEOPLE} and not ${MINE} and not ${EXPLAINED} and ${EXPLAINABLE}) as waiting
+     from courses c where c.code = any($2::text[])`,
+    [device, codes.slice(0, 12)],
+  );
+}
+
+/** I have looked at this moment, so it is no longer news to me. */
+export async function markSeen(db: Db, momentId: string, device: string) {
+  await db.query("update members set seen_at = now() where moment_id = $1 and device = $2", [momentId, device]);
+  await db.query(
+    `update explanations set thanks_seen = (select count(*) from members x where x.helped = explanations.id)
+     where moment_id = $1 and device = $2`,
+    [momentId, device],
+  );
+}
+
+/** Returns the explanation that gets the thanks, but only the first time. */
+export async function setStatus(db: Db, id: string, device: string, status: unknown, helpedBy?: string) {
+  if (status !== "lost" && status !== "got-it") throw new Refused(400, "Unknown status");
+  return db.tx(async (query) => {
+    const [me] = await query<{ helped: string | null }>(
+      "select helped from members where moment_id = $1 and device = $2 for update",
+      [id, device],
+    );
+    if (!me) throw new Refused(403, "You didn't mark this moment");
+    let helped: string | null = null;
+    if (status === "got-it" && helpedBy) {
+      const [explanation] = await query<{ mine: boolean }>(
+        "select device = $3 as mine from explanations where id = $1 and moment_id = $2",
+        [helpedBy, id, device],
+      );
+      if (!explanation) throw new Refused(404, "Explanation not found");
+      if (explanation.mine) throw new Refused(403, "You can't thank yourself");
+      helped = helpedBy;
+    }
+    await query("update members set status = $3, helped = $4 where moment_id = $1 and device = $2", [
+      id,
+      device,
+      status,
+      helped,
+    ]);
+    return { thanked: helped && helped !== me.helped ? helped : undefined };
+  });
+}
+
+/** Everyone who was lost can say what lost them, and change it later. */
+export async function ask(db: Db, id: string, device: string, raw: unknown) {
   const words = clean(raw, 90);
   if (!words) throw new Refused(400, "Write a few words");
   const rows = await db.query(
-    `update moments set words = $3, words_by = $2 where id = $1 and (words is null or words_by = $2)
-     and exists (select 1 from members x where x.moment_id = $1 and x.device = $2) returning id`,
-    [id, device, words],
+    `insert into questions (id, moment_id, device, body)
+     select $4, x.moment_id, x.device, $3 from members x where x.moment_id = $1 and x.device = $2
+     on conflict (moment_id, device) do update set body = excluded.body returning id`,
+    [id, device, words, randomUUID()],
   );
-  if (!rows.length) throw new Refused(403, "Someone already described this one");
+  if (!rows.length) throw new Refused(403, "Only someone who was lost here can say why");
 }
 
 export interface ExplainInput {
@@ -311,12 +510,12 @@ export interface ExplainInput {
 }
 
 export async function explain(db: Db, momentId: string, device: string, input: ExplainInput) {
-  const text = (typeof input.text === "string" ? input.text : "").trim().slice(0, 400);
+  const text = (typeof input.text === "string" ? input.text : "").trim().slice(0, MAX_EXPLANATION);
   if (!text && !input.photo && !input.voice) throw new Refused(400, "The explanation is empty");
   await getMoment(db, momentId, device);
-  await db.tx(async (query) => {
+  return db.tx(async (query) => {
     const [sent] = await query("select 1 from explanations where id = $1", [input.id]);
-    if (sent) return;
+    if (sent) return { added: false };
     const [{ n }] = await query<{ n: number }>(
       "select count(*)::int as n from explanations where moment_id = $1 and device = $2",
       [momentId, device],
@@ -329,13 +528,37 @@ export async function explain(db: Db, momentId: string, device: string, input: E
       "insert into explanations (id, moment_id, device, body, photo, voice, voice_seconds) values ($1, $2, $3, $4, $5, $6, $7)",
       [input.id, momentId, device, text, photo, voice, seconds],
     );
+    return { added: true };
   });
+}
+
+/** Takes back my own explanation. */
+export async function removeExplanation(db: Db, id: string, device: string) {
+  const rows = await db.query("delete from explanations where id = $1 and device = $2 returning id", [id, device]);
+  if (!rows.length) throw new Refused(404, "Explanation not found");
 }
 
 export async function report(db: Db, explanationId: string, device: string) {
   const [found] = await db.query("select 1 from explanations where id = $1", [explanationId]);
   if (!found) throw new Refused(404, "Explanation not found");
   await db.query("insert into reports (explanation_id, device) values ($1, $2) on conflict do nothing", [explanationId, device]);
+}
+
+export async function reportQuestion(db: Db, questionId: string, device: string) {
+  const [found] = await db.query("select 1 from questions where id = $1", [questionId]);
+  if (!found) throw new Refused(404, "Question not found");
+  await db.query("insert into question_reports (question_id, device) values ($1, $2) on conflict do nothing", [
+    questionId,
+    device,
+  ]);
+}
+
+/** What a link shows before it is opened. Nothing here belongs to a phone. */
+export async function preview(db: Db, code: string, momentId?: string) {
+  const course = await getCourse(db, code);
+  if (!momentId) return { course, people: await countPeople(db, code) };
+  const [moment] = await views(db, "", "m.id = $2 and m.course = $3", [momentId, code]);
+  return { course, people: await countPeople(db, code), moment };
 }
 
 export async function getMedia(db: Db, id: string) {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { connectPostgres, openLocal, type Db } from "../server/db.ts";
+import * as push from "../server/push.ts";
 import * as store from "../server/store.ts";
 
 let db: Db;
@@ -95,12 +96,19 @@ test("nothing that leaves the server identifies a phone", async () => {
   const code = await newClass();
   const [me, other] = [phone(), phone()];
   const { momentId } = await tap(code, other, "10:42:00");
-  await store.setWords(db, momentId, other, "Why zero?");
-  await store.explain(db, momentId, other, { id: randomUUID(), text: "Because." });
+  await store.ask(db, momentId, other, "Why zero?");
+  const id = randomUUID();
+  await store.explain(db, momentId, other, { id, text: "Because." });
+  await store.join(db, momentId, me);
+  await store.setStatus(db, momentId, me, "got-it", id);
   const seen = JSON.stringify([
     await store.listDay(db, code, me, DAY),
     await store.getMoment(db, momentId, me),
-    await store.listStillLost(db, code, other),
+    await store.examList(db, code, other),
+    await store.afterClass(db, code, other),
+    await store.enter(db, code, me),
+    await store.news(db, [code], other),
+    await store.preview(db, code, momentId),
   ]);
   assert.ok(!seen.includes(other));
   assert.ok(!seen.includes(me));
@@ -113,20 +121,195 @@ test("the exam list keeps what is still lost, and only mine", async () => {
   const two = await tap(code, me, "10:40:00");
   await tap(code, phone(), "10:55:00");
   await store.setStatus(db, one.momentId, me, "got-it");
-  const { moments } = await store.listStillLost(db, code, me);
-  assert.deepEqual(moments.map((m) => m.id), [two.momentId]);
+  const { moments, done } = await store.examList(db, code, me);
+  assert.deepEqual([moments, done].map((l) => l.map((m) => m.id)), [[two.momentId], [one.momentId]]);
   await assert.rejects(store.setStatus(db, one.momentId, phone(), "got-it"), { status: 403 });
 });
 
-test("only someone who was lost can describe a moment, and the first words stay", async () => {
+test("everyone who was lost can say why, once each, and change it", async () => {
   const code = await newClass();
   const [me, other] = [phone(), phone()];
   const { momentId } = await tap(code, me, "10:42:00");
   await tap(code, other, "10:42:05");
-  await assert.rejects(store.setWords(db, momentId, phone(), "spam"), { status: 403 });
-  await store.setWords(db, momentId, me, "Why zero?");
-  await assert.rejects(store.setWords(db, momentId, other, "mine"), { status: 403 });
-  assert.equal((await store.getMoment(db, momentId, other)).words, "Why zero?");
+  await assert.rejects(store.ask(db, momentId, phone(), "spam"), { status: 403 });
+  await store.ask(db, momentId, me, "Why zero?");
+  await store.ask(db, momentId, other, "What is a determinant?");
+  await store.ask(db, momentId, me, "Why does it have to be zero?");
+  const seen = (await store.getMoment(db, momentId, other)).questions.map((q) => [q.text, q.mine]);
+  assert.deepEqual(seen, [["Why does it have to be zero?", false], ["What is a determinant?", true]]);
+  await store.undo(db, momentId, me);
+  assert.equal((await store.getMoment(db, momentId, other)).questions.length, 1);
+});
+
+test("two reports hide a rude question", async () => {
+  const code = await newClass();
+  const [author, one, two, third] = [phone(), phone(), phone(), phone()];
+  const { momentId } = await tap(code, author, "10:42:00");
+  await store.ask(db, momentId, author, "rude");
+  const [{ id }] = (await store.getMoment(db, momentId, one)).questions;
+  const left = async (d: string) => (await store.getMoment(db, momentId, d)).questions.length;
+  await store.reportQuestion(db, id, one);
+  assert.deepEqual([await left(one), await left(third)], [0, 1]);
+  await store.reportQuestion(db, id, two);
+  assert.equal(await left(third), 0);
+});
+
+test("someone who didn't tap can still join a moment, and leave it", async () => {
+  const code = await newClass();
+  const late = phone();
+  const { momentId } = await tap(code, phone(), "10:42:00");
+  await store.join(db, momentId, late);
+  await store.join(db, momentId, late);
+  const joined = await store.getMoment(db, momentId, late);
+  assert.deepEqual([joined.count, joined.mine], [2, true]);
+  assert.equal((await store.examList(db, code, late)).moments.length, 1);
+  await store.undo(db, momentId, late);
+  assert.equal((await store.getMoment(db, momentId, late)).count, 1);
+  await assert.rejects(store.join(db, randomUUID(), late), { status: 404 });
+});
+
+test("whoever explains learns how many people it helped", async () => {
+  const code = await newClass();
+  const [helper, a, b, c] = [phone(), phone(), phone(), phone()];
+  const { momentId } = await tap(code, a, "10:42:00");
+  await Promise.all([tap(code, b, "10:42:10"), tap(code, c, "10:42:20")]);
+  const [first, second] = [randomUUID(), randomUUID()];
+  await store.explain(db, momentId, helper, { id: first, text: "Long version" });
+  await store.explain(db, momentId, phone(), { id: second, text: "Short version" });
+  assert.deepEqual(await store.setStatus(db, momentId, a, "got-it", second), { thanked: second });
+  assert.deepEqual(await store.setStatus(db, momentId, a, "got-it", second), { thanked: undefined }, "one thanks per person");
+  await store.setStatus(db, momentId, b, "got-it", second);
+  await store.setStatus(db, momentId, c, "got-it", first);
+
+  const seen = await store.getMoment(db, momentId, helper);
+  assert.equal(seen.got, 3);
+  assert.deepEqual(seen.explanations.map((e) => [e.id, e.helped]), [[second, 2], [first, 1]], "what helped most comes first");
+  assert.equal((await store.afterClass(db, code, helper)).helped, 1);
+
+  await store.setStatus(db, momentId, c, "lost");
+  assert.equal((await store.afterClass(db, code, helper)).helped, 0, "still lost takes the thanks back");
+  await store.join(db, momentId, helper);
+  await assert.rejects(store.setStatus(db, momentId, helper, "got-it", first), { status: 403 }, "no thanking yourself");
+  await assert.rejects(store.setStatus(db, momentId, c, "got-it", randomUUID()), { status: 404 });
+});
+
+test("news is what changed since I last looked", async () => {
+  const code = await newClass();
+  const [lost, helper] = [phone(), phone()];
+  const { momentId } = await tap(code, lost, "10:42:00");
+  await store.ask(db, momentId, lost, "Why zero?");
+  const news = async (d: string) => {
+    const [{ explained, thanks, waiting }] = await store.news(db, [code, "nothere"], d);
+    return [explained, thanks, waiting];
+  };
+  assert.deepEqual([await news(lost), await news(helper)], [[0, 0, 0], [0, 0, 1]]);
+  const id = randomUUID();
+  await store.explain(db, momentId, helper, { id, text: "Because." });
+  assert.deepEqual([await news(lost), await news(helper)], [[1, 0, 0], [0, 0, 0]]);
+  assert.equal((await store.getMoment(db, momentId, lost)).fresh, true);
+  await store.markSeen(db, momentId, lost);
+  assert.deepEqual(await news(lost), [0, 0, 0]);
+  await store.setStatus(db, momentId, lost, "got-it", id);
+  assert.deepEqual(await news(helper), [0, 1, 0]);
+  await store.markSeen(db, momentId, helper);
+  assert.deepEqual(await news(helper), [0, 0, 0]);
+});
+
+test("a spot nobody explained is still offered after the next lecture", async () => {
+  const code = await newClass();
+  const [me, lost] = [phone(), phone()];
+  const asked = await tap(code, lost, "10:42:00");
+  await store.ask(db, asked.momentId, lost, "Why zero?");
+  await tap(code, lost, "10:55:00"); // Without words there is nothing to explain.
+  const next = { id: randomUUID(), at: "2027-01-07T10:10:00Z", day: "2027-01-07" };
+  await store.tap(db, code, me, next, NOW + 2 * 86_400_000);
+  const view = await store.afterClass(db, code, me);
+  assert.equal(view.day, "2027-01-07");
+  assert.deepEqual(view.days.map((d) => [d.day, d.count]), [["2027-01-07", 1], [DAY, 2]]);
+  assert.deepEqual(view.waiting.map((m) => m.id), [asked.momentId]);
+  assert.deepEqual((await store.afterClass(db, code, lost)).waiting, [], "my own spots aren't mine to explain");
+  assert.equal((await store.afterClass(db, code, me, DAY)).moments.length, 2);
+});
+
+test("the exam list shows where the class got stuck most", async () => {
+  const code = await newClass();
+  const crowd = Array.from({ length: 4 }, phone);
+  const big = await Promise.all(crowd.map((d) => tap(code, d, "10:10:00")));
+  const small = await Promise.all(crowd.slice(0, 2).map((d) => tap(code, d, "10:40:00")));
+  const single = await tap(code, crowd[0], "10:50:00");
+  for (const { momentId } of [big[0], small[0], single]) await store.ask(db, momentId, crowd[0], "Why?");
+  const { hardest } = await store.examList(db, code, phone());
+  assert.deepEqual(hardest.map((m) => [m.id, m.count]), [[big[0].momentId, 4], [small[0].momentId, 2]]);
+});
+
+test("people are counted once per class, tapping or not", async () => {
+  const code = await newClass();
+  const me = phone();
+  await store.enter(db, code, me);
+  await store.enter(db, code, me);
+  await tap(code, me, "10:42:00");
+  await tap(code, phone(), "10:42:00");
+  assert.equal((await store.listDay(db, code, me)).people, 2);
+});
+
+test("only the author can take back an explanation", async () => {
+  const code = await newClass();
+  const [lost, helper] = [phone(), phone()];
+  const { momentId } = await tap(code, lost, "10:42:00");
+  const id = randomUUID();
+  await store.explain(db, momentId, helper, { id, text: "Wrong." });
+  await store.setStatus(db, momentId, lost, "got-it", id);
+  await assert.rejects(store.removeExplanation(db, id, lost), { status: 404 });
+  await store.removeExplanation(db, id, helper);
+  const after = await store.getMoment(db, momentId, lost);
+  assert.deepEqual([after.explanations.length, after.status], [0, "got-it"]);
+});
+
+test("notifications go to the people who are still lost, then to the author", async () => {
+  const code = await newClass();
+  const [lost, got, helper] = [phone(), phone(), phone()];
+  const { momentId } = await tap(code, lost, "10:42:00");
+  await tap(code, got, "10:42:10");
+  await store.ask(db, momentId, lost, "Why zero?");
+  await store.setStatus(db, momentId, got, "got-it");
+  const keys = { p256dh: "key", auth: "auth" };
+  const address = (name: string) => `https://fcm.googleapis.com/fcm/send/${name}-${code}`;
+  await push.subscribe(db, lost, { endpoint: address("lost"), keys });
+  await push.subscribe(db, got, { endpoint: address("got"), keys });
+  await push.subscribe(db, helper, { endpoint: address("helper"), keys });
+
+  const sent: [string, string][] = [];
+  const send: push.Send = async (target, notice) => void sent.push([target.endpoint, `${notice.title} ${notice.url}`]);
+  const id = randomUUID();
+  await store.explain(db, momentId, helper, { id, text: "Because." });
+  await push.tellLost(db, momentId, helper, send);
+  await store.setStatus(db, momentId, lost, "got-it", id);
+  await push.tellAuthor(db, id, send);
+  const url = `/c/${code}/m/${momentId}`;
+  assert.deepEqual(sent, [
+    [address("lost"), `A classmate explained it ${url}`],
+    [address("helper"), `Someone gets it because of you ${url}`],
+  ]);
+
+  const gone: push.Send = async () => Promise.reject(Object.assign(new Error("gone"), { statusCode: 410 }));
+  await store.setStatus(db, momentId, lost, "lost");
+  await push.tellLost(db, momentId, helper, gone);
+  assert.equal(await push.tellLost(db, momentId, helper, send), 0, "a dead address is forgotten");
+});
+
+test("notifications only go to real push services", async () => {
+  const keys = { p256dh: "key", auth: "auth" };
+  for (const endpoint of [
+    "http://fcm.googleapis.com/x",
+    "https://localhost/x",
+    "https://evil-push.apple.com.example.org/x",
+    "https://evilpush.apple.com/x",
+    "nope",
+    undefined,
+  ]) {
+    await assert.rejects(push.subscribe(db, phone(), { endpoint, keys }), { status: 400 }, String(endpoint));
+  }
+  await push.subscribe(db, phone(), { endpoint: "https://web.push.apple.com/x", keys });
 });
 
 test("a report hides an explanation for me, two hide it for everyone", async () => {

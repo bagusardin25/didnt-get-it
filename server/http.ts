@@ -22,6 +22,13 @@ export function networkOf(request: Request): string {
   return createHash("sha256").update(`${today}|${process.env.DATABASE_URL ?? "local"}|${address}`).digest("hex");
 }
 
+/** The day in the address, if there is one. */
+export function dayOf(request: Request): string | undefined {
+  const day = new URL(request.url).searchParams.get("day") ?? undefined;
+  if (day && !(/^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(day)))) throw new Refused(400, "Bad day");
+  return day;
+}
+
 export function uuid(value: unknown): string {
   if (typeof value !== "string" || !UUID.test(value)) throw new Refused(400, "Bad id");
   return value;
