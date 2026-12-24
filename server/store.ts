@@ -47,6 +47,8 @@ export interface QuestionView {
   id: string;
   text: string;
   mine: boolean;
+  /** Asked after an explanation, about what is still unclear. */
+  followUp: boolean;
 }
 
 export interface MomentView {
@@ -60,6 +62,8 @@ export interface MomentView {
   status: "lost" | "got-it";
   /** What lost people, oldest first. */
   questions: QuestionView[];
+  /** Nobody has explained it, or someone asked again since. */
+  open: boolean;
   /** Something here changed for me since I last looked. */
   fresh: boolean;
   photo?: string;
@@ -268,6 +272,17 @@ type ExplanationRow = {
   created_at: Date | string;
 };
 
+type QuestionRow = {
+  id: string;
+  moment_id: string;
+  body: string;
+  follow_up: boolean;
+  mine: boolean;
+  created_at: Date | string;
+};
+
+const newest = (rows: { created_at: Date | string }[]) => Math.max(0, ...rows.map((r) => new Date(r.created_at).getTime()));
+
 /** Hidden once two people report it, and at once for whoever reports it. `$1` is the phone asking. */
 const shown = (alias: string, reports: "reports" | "question_reports", key: string) => `(
   (select count(*) from ${reports} r where r.${key} = ${alias}.id) < ${HIDE_AFTER_REPORTS}
@@ -278,6 +293,9 @@ const HAS_PEOPLE = "exists (select 1 from members x where x.moment_id = m.id)";
 const MINE = "exists (select 1 from members x where x.moment_id = m.id and x.device = $1)";
 const RECENT = `m.day > (select max(l.day) from moments l where l.course = m.course) - ${WAITING_DAYS}`;
 const EXPLAINED = `exists (select 1 from explanations e where e.moment_id = m.id and ${EXPLANATION_SHOWN})`;
+const OPEN = `(not ${EXPLAINED} or exists (
+  select 1 from questions q where q.moment_id = m.id and q.follow_up and ${QUESTION_SHOWN}
+    and q.created_at > (select max(e.created_at) from explanations e where e.moment_id = m.id)))`;
 /** Nobody can explain a time of day, so there has to be a question or a photo. */
 const EXPLAINABLE = `(exists (select 1 from questions q where q.moment_id = m.id and ${QUESTION_SHOWN})
   or exists (select 1 from taps t where t.moment_id = m.id and t.photo is not null))`;
@@ -296,8 +314,8 @@ async function views(db: Db, device: string, where: string, params: unknown[]): 
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
   const [questions, explanations] = await Promise.all([
-    db.query<{ id: string; moment_id: string; body: string; mine: boolean }>(
-      `select q.id, q.moment_id, q.body, q.device = $1 as mine from questions q
+    db.query<QuestionRow>(
+      `select q.id, q.moment_id, q.body, q.follow_up, q.created_at, q.device = $1 as mine from questions q
        where q.moment_id = any($2::text[]) and ${QUESTION_SHOWN} order by q.created_at, q.id`,
       [device, ids],
     ),
@@ -311,6 +329,7 @@ async function views(db: Db, device: string, where: string, params: unknown[]): 
   ]);
   return rows.map((r) => {
     const here = explanations.filter((e) => e.moment_id === r.id);
+    const asked = questions.filter((q) => q.moment_id === r.id);
     const lastLook = r.seen_at ? new Date(r.seen_at).getTime() : 0;
     const news = here.some((e) =>
       e.mine ? e.helped > e.thanks_seen : r.status === "lost" && new Date(e.created_at).getTime() > lastLook,
@@ -323,7 +342,8 @@ async function views(db: Db, device: string, where: string, params: unknown[]): 
       got: r.got,
       mine: r.status !== null,
       status: r.status ?? "lost",
-      questions: questions.filter((q) => q.moment_id === r.id).map((q) => ({ id: q.id, text: q.body, mine: q.mine })),
+      questions: asked.map((q) => ({ id: q.id, text: q.body, mine: q.mine, followUp: q.follow_up })),
+      open: !here.length || newest(asked.filter((q) => q.follow_up)) > newest(here),
       fresh: news,
       photo: r.photo ?? undefined,
       taps: r.taps ?? [],
@@ -379,7 +399,7 @@ export async function afterClass(db: Db, code: string, device: string, day?: str
       db,
       device,
       `select m.id from moments m where m.course = $2 and ${RECENT}
-         and ${HAS_PEOPLE} and not ${MINE} and not ${EXPLAINED} and ${EXPLAINABLE}
+         and ${HAS_PEOPLE} and not ${MINE} and ${OPEN} and ${EXPLAINABLE}
        order by (select count(*) from members x where x.moment_id = m.id) desc, m.at desc limit 6`,
       [code],
     ),
@@ -443,7 +463,7 @@ export async function news(db: Db, codes: string[], device: string) {
          where m.course = c.code and e.device = $1 and ${EXPLANATION_SHOWN}) as thanks,
        (select count(*)::int from moments m
          where m.course = c.code and ${RECENT}
-           and ${HAS_PEOPLE} and not ${MINE} and not ${EXPLAINED} and ${EXPLAINABLE}) as waiting
+           and ${HAS_PEOPLE} and not ${MINE} and ${OPEN} and ${EXPLAINABLE}) as waiting
      from courses c where c.code = any($2::text[])`,
     [device, codes.slice(0, 12)],
   );
@@ -484,19 +504,23 @@ export async function setStatus(db: Db, id: string, device: string, status: unkn
       status,
       helped,
     ]);
+    // Nobody has to answer what I no longer wonder about.
+    if (status === "got-it") await query("delete from questions where moment_id = $1 and device = $2 and follow_up", [id, device]);
     return { thanked: helped && helped !== me.helped ? helped : undefined };
   });
 }
 
-/** Everyone who was lost can say what lost them, and change it later. */
-export async function ask(db: Db, id: string, device: string, raw: unknown) {
+/** Everyone who was lost can say what lost them, and what is still unclear after an explanation. */
+export async function ask(db: Db, id: string, device: string, raw: unknown, followUp = false) {
   const words = clean(raw, 90);
   if (!words) throw new Refused(400, "Write a few words");
   const rows = await db.query(
-    `insert into questions (id, moment_id, device, body)
-     select $4, x.moment_id, x.device, $3 from members x where x.moment_id = $1 and x.device = $2
-     on conflict (moment_id, device) do update set body = excluded.body returning id`,
-    [id, device, words, randomUUID()],
+    `insert into questions (id, moment_id, device, body, follow_up)
+     select $4, x.moment_id, x.device, $3, $5::boolean from members x where x.moment_id = $1 and x.device = $2
+     on conflict (moment_id, device, follow_up) do update set body = excluded.body,
+       created_at = case when excluded.follow_up then now() else questions.created_at end
+     returning id`,
+    [id, device, words, randomUUID(), followUp],
   );
   if (!rows.length) throw new Refused(403, "Only someone who was lost here can say why");
 }

@@ -141,6 +141,26 @@ test("everyone who was lost can say why, once each, and change it", async () => 
   assert.equal((await store.getMoment(db, momentId, other)).questions.length, 1);
 });
 
+test("what is still unclear keeps the first question and opens the spot again", async () => {
+  const code = await newClass();
+  const [lost, helper] = [phone(), phone()];
+  const { momentId } = await tap(code, lost, "10:42:00");
+  await store.ask(db, momentId, lost, "Why zero?");
+  await store.explain(db, momentId, helper, { id: randomUUID(), text: "Because." });
+  const waiting = async () => (await store.afterClass(db, code, phone())).waiting.length;
+  assert.deepEqual([(await store.getMoment(db, momentId, lost)).open, await waiting()], [false, 0]);
+
+  await store.ask(db, momentId, lost, "But why can't it be one?", true);
+  const again = await store.getMoment(db, momentId, helper);
+  assert.deepEqual(again.questions.map((q) => [q.text, q.followUp]), [["Why zero?", false], ["But why can't it be one?", true]]);
+  assert.deepEqual([again.open, await waiting()], [true, 1]);
+
+  await store.explain(db, momentId, phone(), { id: randomUUID(), text: "Then it could be undone." });
+  assert.deepEqual([(await store.getMoment(db, momentId, helper)).open, await waiting()], [false, 0]);
+  await store.setStatus(db, momentId, lost, "got-it");
+  assert.equal((await store.getMoment(db, momentId, helper)).questions.length, 1);
+});
+
 test("two reports hide a rude question", async () => {
   const code = await newClass();
   const [author, one, two, third] = [phone(), phone(), phone(), phone()];

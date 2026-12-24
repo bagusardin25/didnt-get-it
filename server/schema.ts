@@ -65,14 +65,16 @@ create table if not exists phones (
   since timestamptz not null default now(),
   primary key (course, device)
 );
--- What lost people, in their own words. One per person, because two people can be lost for different reasons.
+-- What lost people, in their own words. One per person, because two people can be lost for different reasons,
+-- and one more for what is still unclear after an explanation.
 create table if not exists questions (
   id text primary key,
   moment_id text not null references moments(id) on delete cascade,
   device text not null,
   body text not null,
+  follow_up boolean not null default false,
   created_at timestamptz not null default now(),
-  unique (moment_id, device)
+  unique (moment_id, device, follow_up)
 );
 create table if not exists question_reports (
   question_id text not null references questions(id) on delete cascade,
