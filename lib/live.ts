@@ -2,6 +2,8 @@
 
 import { newId } from "./id";
 import { Outbox, type QueuedTap } from "./outbox";
+import { splitLectures } from "./sessions";
+import { clock } from "./format";
 import type { ClassApi, ClockMinutes, DayView, Lecture, Moment, NewExplanation, Status } from "./types";
 
 const POLL_MS = 4000;
@@ -65,6 +67,21 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
   if (!response.ok) throw new HttpError(response.status, data.error ?? "Something went wrong");
   return data;
+}
+
+/** Reads from the server, or shows what this phone saw last when there is no signal. */
+async function remembered<T>(path: string): Promise<T> {
+  const key = `${KEY}:seen:${path}`;
+  try {
+    const fresh = await call<T>("GET", path);
+    writeJson(key, fresh);
+    return fresh;
+  } catch (error) {
+    if (error instanceof HttpError && error.status < 500) throw error;
+    const seen = readJson<T | null>(key, null);
+    if (seen) return seen;
+    throw error;
+  }
 }
 
 /* ---------- Classes saved on this phone ---------- */
@@ -132,6 +149,16 @@ function lectureFor(name: string, day: string, moments: Moment[]): Lecture {
     start,
     end: Math.max(start + 60, Math.ceil((last + 1) / 15) * 15),
   };
+}
+
+/** One view per lecture. The time joins the label only when a day has several. */
+function lecturesOf(name: string, day: string, moments: Moment[]): DayView[] {
+  const parts = splitLectures(moments);
+  return parts.map((part) => {
+    const lecture = lectureFor(name, day, part);
+    const label = parts.length > 1 ? `${lecture.label}, from ${clock(part[0].at)}` : lecture.label;
+    return { lecture: { ...lecture, label, heading: label }, moments: part };
+  });
 }
 
 const fromWire = (m: WireMoment): Moment => ({
@@ -232,6 +259,12 @@ function createLiveApi(code: string): ClassApi {
     }
   }
 
+  /** Lists already carry whole moments, so one can open without signal even the first time. */
+  const inLists = (id: string) =>
+    [`${KEY}:seen:${code}:today`, `${KEY}:seen:${code}:latest`, `${KEY}:seen:/classes/${code}/exam`]
+      .flatMap((key) => readJson<WireDay | null>(key, null)?.moments ?? [])
+      .find((m) => m.id === id);
+
   const view = (data: WireDay, day: string): DayView => {
     const moments = withPending(
       data.moments.filter((m) => m.day === day).map(fromWire),
@@ -254,7 +287,10 @@ function createLiveApi(code: string): ClassApi {
     async latest() {
       const today = dayOf(new Date());
       const data = await loadDay("", "latest");
-      return view(data, pendingFor(today).length ? today : (data.day ?? today));
+      const day = pendingFor(today).length ? today : (data.day ?? today);
+      const all = view(data, day);
+      const lectures = lecturesOf(data.course.name, day, all.moments).reverse();
+      return lectures.length ? lectures : [all];
     },
     async tap(at) {
       const when = dateAt(at);
@@ -281,9 +317,11 @@ function createLiveApi(code: string): ClassApi {
     },
     async getMoment(id) {
       try {
-        return fromWire(await call<WireMoment>("GET", `/moments/${id}`));
+        return fromWire(await remembered<WireMoment>(`/moments/${id}`));
       } catch (error) {
         if (error instanceof HttpError && error.status === 404) return null;
+        const listed = inLists(id);
+        if (listed) return fromWire(listed);
         throw error;
       }
     },
@@ -304,13 +342,12 @@ function createLiveApi(code: string): ClassApi {
       changed();
     },
     async stillLost() {
-      const data = await call<WireDay>("GET", `/classes/${code}/exam`);
+      const data = await remembered<WireDay>(`/classes/${code}/exam`);
       savedClasses.remember(data.course);
       const days = [...new Set(data.moments.map((m) => m.day))];
-      return days.map((day) => {
-        const moments = data.moments.filter((m) => m.day === day).map(fromWire);
-        return { lecture: lectureFor(data.course.name, day, moments), moments };
-      });
+      return days.flatMap((day) =>
+        lecturesOf(data.course.name, day, data.moments.filter((m) => m.day === day).map(fromWire)).reverse(),
+      );
     },
     subscribe(listener) {
       listeners.add(listener);

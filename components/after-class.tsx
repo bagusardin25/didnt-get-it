@@ -1,20 +1,43 @@
 "use client";
 
 import { useClass, useQuery } from "@/lib/class";
+import type { DayView } from "@/lib/types";
 import { Coach } from "./coach";
 import { MomentCard } from "./moment-card";
+import { useKeepPages } from "./offline";
 import { LoadError, Loading, Page } from "./page";
 
 const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
 
+/** A lecture from earlier the same day. */
+function Earlier({ lecture, moments }: DayView) {
+  return (
+    <section className="mt-12 border-t-2 border-line pt-6">
+      <h2 className="text-xl font-bold">Earlier: {lecture.label}</h2>
+      <ul className="mt-3 space-y-3">
+        {[...moments].sort((a, b) => Number(b.mine) - Number(a.mine)).map((m) => (
+          <MomentCard key={m.id} moment={m} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function AfterClass() {
-  const { demo } = useClass();
+  const { base, demo } = useClass();
   const { data, problem, reload } = useQuery((api) => api.latest());
+  useKeepPages(
+    (data ?? [])
+      .flatMap((d) => d.moments)
+      .filter((m) => m.mine && !m.pending)
+      .slice(-10)
+      .map((m) => `${base}/m/${m.id}`),
+  );
 
   if (problem && !data) return <LoadError problem={problem} onRetry={reload} />;
   if (!data) return <Loading />;
 
-  const { lecture, moments } = data;
+  const [{ lecture, moments }, ...earlier] = data;
   const mine = moments.filter((m) => m.mine);
   const theirs = moments.filter((m) => !m.mine);
   const withOthers = mine.some((m) => m.count > 1);
@@ -68,6 +91,10 @@ export function AfterClass() {
           </ul>
         </section>
       )}
+
+      {earlier.map((day) => (
+        <Earlier key={day.lecture.label} {...day} />
+      ))}
     </Page>
   );
 }
