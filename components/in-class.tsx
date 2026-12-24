@@ -1,17 +1,18 @@
 "use client";
 
-import { Camera, Check, LoaderCircle, Undo2 } from "lucide-react";
+import { Camera, Check, EyeOff, LoaderCircle, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useClass, useClock, useQuery } from "@/lib/class";
-import { clock } from "@/lib/format";
+import { clock, headline } from "@/lib/format";
 import { shrinkPhoto } from "@/lib/photo";
 import type { Moment, TapResult } from "@/lib/types";
 import { BoardThumb } from "./board";
 import { Coach } from "./coach";
 import { useKeepPages } from "./offline";
-import { LoadError } from "./page";
-import { Tabs } from "./tabs";
+import { LoadError, Page } from "./page";
+import { Tally } from "./tally";
+import { WordsForm } from "./words-form";
 
 /** Tapping again this soon is the same moment, so the first tap stands. */
 const SAME_MOMENT_MINUTES = 1.5;
@@ -108,7 +109,7 @@ function SavedCard({
               </button>
             )}
           </div>
-          {moment.words && <p className="leading-snug font-semibold">{moment.words}</p>}
+          {headline(moment) && <p className="leading-snug font-semibold break-words">{headline(moment)}</p>}
           <p className="mt-0.5 leading-snug text-chalk-soft">{crowdLine(moment, fresh)}</p>
           <p role="status" className="leading-snug font-semibold text-marker">
             {sending && "Sending your photo…"}
@@ -117,6 +118,12 @@ function SavedCard({
           </p>
         </div>
       </div>
+      {newest && moment.count > 1 && (
+        <div className="mt-3">
+          <Tally key={moment.id} count={moment.count} got={0} onBoard arrive label={`${moment.count} people, one stroke each`} />
+        </div>
+      )}
+      {newest && !moment.pending && !headline(moment) && <WordsForm momentId={moment.id} onBoard />}
       <input
         ref={input}
         type="file"
@@ -134,9 +141,9 @@ function SavedCard({
 }
 
 const NEXT = [
-  "Your tap is saved with the time. Keep listening.",
-  "After class, see who else got lost at the same point.",
-  "A classmate who got it explains it once, for all of you.",
+  "Tap the moment you stop following. Then keep listening.",
+  "After class, see how many others got lost at the same point.",
+  "Whoever got it explains it once, and all of you can read it.",
 ];
 
 export function InClass() {
@@ -193,89 +200,116 @@ export function InClass() {
     }
   }
 
+  const people = data?.people ?? 0;
+
   return (
-    <div className="on-board flex min-h-dvh flex-col bg-board text-chalk">
-      <main className="mx-auto w-full max-w-xl flex-1 px-5 pt-4 pb-8">
-        <Coach step={1}>
-          {newest
-            ? "It's saved. You can add a photo. When class ends, open After class."
-            : "You're in a lecture and just stopped following. Tap the button."}
+    <Page onBoard wide>
+      {newest ? (
+        <Coach step={1} onBoard action={{ href: `${base}/after`, label: "Skip to the end of class" }}>
+          {newest.count > 1
+            ? `Saved. ${newest.count - 1} others tapped in the same minute. Now you'd keep listening.`
+            : "Saved with the time. Now you'd keep listening."}
         </Coach>
+      ) : (
+        <Coach step={1} onBoard>
+          You&rsquo;re in a lecture about inflation and just stopped following. Tap the button.
+        </Coach>
+      )}
 
-        <header className="flex items-baseline justify-between gap-4">
-          <h1 className="min-w-0 truncate text-xl font-bold">{data?.lecture.title ?? "Your class"}</h1>
-          <p className="shrink-0 text-chalk-soft">{now === undefined ? "" : clock(now)}</p>
-        </header>
-
-        <button
-          type="button"
-          onClick={tap}
-          className="relative mt-3 flex min-h-[34dvh] w-full touch-manipulation flex-col items-center justify-center overflow-hidden rounded-2xl bg-board-raised px-4 transition-transform duration-100 select-none active:scale-[0.985]"
-        >
-          {says && <span key={says.key} className="swipe absolute inset-0 bg-marker mix-blend-screen" />}
-          <span className="relative text-[clamp(3.2rem,17vw,5.5rem)] leading-none font-extrabold tracking-[-0.045em]">
-            I&rsquo;m lost
-          </span>
-          <span className="relative mt-4 flex min-h-8 items-center gap-2 text-lg">
-            {says ? (
-              <span className="flex items-center gap-2 font-bold text-marker">
-                <Check aria-hidden className="size-5" strokeWidth={3} />
-                {says.text}
-              </span>
-            ) : (
-              <span className="text-chalk-soft">Tap when you stop following</span>
-            )}
-          </span>
-        </button>
-        <p role="status" className="sr-only">
-          {says?.text}
-        </p>
-        {failure && (
-          <p role="alert" className="mt-4 text-lg font-semibold">
-            {failure}
-          </p>
-        )}
-
-        {mine.length > 0 ? (
-          <section className="mt-6">
-            <h2 className="text-lg font-bold">Saved today</h2>
-            <ul className="mt-3 space-y-3">
-              {mine.map((m) => (
-                <SavedCard key={m.id} moment={m} newest={m === newest} fresh={fresh && m === newest} onUndo={undo} />
-              ))}
-            </ul>
-            <Link
-              href={`${base}/after`}
-              className="mt-5 flex min-h-14 items-center justify-center rounded-lg border-2 border-board-line px-5 text-lg font-bold hover:border-chalk-soft"
-            >
-              Class is over, show me the list
-            </Link>
-          </section>
-        ) : (
-          data && (
-            <ol className="mt-6 space-y-3">
-              {NEXT.map((text, i) => (
-                <li key={text} className="flex gap-3 text-lg leading-snug text-chalk-soft">
-                  <span className="font-bold text-chalk">{i + 1}</span>
-                  {text}
-                </li>
-              ))}
-            </ol>
-          )
-        )}
-
-        {demo ? (
-          <p className="mt-6 text-sm text-chalk-soft">Demo class. Your classmates here are simulated.</p>
-        ) : (
-          <Link
-            href={`${base}/invite`}
-            className="mt-4 -ml-2 flex min-h-11 w-fit items-center rounded px-2 font-semibold underline decoration-board-line decoration-2 underline-offset-4 hover:decoration-marker"
+      <h1 className="sr-only">In class</h1>
+      <div className="lg:grid lg:grid-cols-[1.15fr_1fr] lg:items-start lg:gap-12">
+        <div>
+          <button
+            type="button"
+            onClick={tap}
+            className={`relative flex w-full touch-manipulation flex-col items-center justify-center overflow-hidden rounded-2xl border-2 border-board-line bg-board-raised px-4 transition-transform duration-100 select-none hover:border-chalk-soft active:scale-[0.985] ${
+              // What just got saved has to be on screen too.
+              mine.length ? "min-h-[24dvh] lg:min-h-[40dvh]" : "min-h-[36dvh] lg:min-h-[52dvh]"
+            }`}
           >
-            Invite classmates
-          </Link>
-        )}
-      </main>
-      <Tabs onBoard />
-    </div>
+            {says && <span key={says.key} className="swipe absolute inset-0 bg-marker mix-blend-screen" />}
+            <span className="relative text-[clamp(3.2rem,17vw,5.5rem)] leading-none font-extrabold tracking-[-0.045em]">
+              I&rsquo;m lost
+            </span>
+            <span className="relative mt-4 flex min-h-8 items-center gap-2 text-lg">
+              {says ? (
+                <span className="flex items-center gap-2 font-bold text-marker">
+                  <Check aria-hidden className="size-5" strokeWidth={3} />
+                  {says.text}
+                </span>
+              ) : (
+                <span className="text-chalk-soft">Tap when you stop following</span>
+              )}
+            </span>
+          </button>
+          <p role="status" className="sr-only">
+            {says?.text}
+          </p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 text-chalk-soft">
+            <p className="flex items-center gap-2">
+              <EyeOff aria-hidden className="size-4 shrink-0" />
+              Nobody sees it was you.
+            </p>
+            <p className="font-semibold text-chalk">{now !== undefined && clock(now)}</p>
+          </div>
+          {failure && (
+            <p role="alert" className="mt-4 text-lg font-semibold">
+              {failure}
+            </p>
+          )}
+        </div>
+
+        <div className="mt-7 lg:mt-0">
+          {mine.length > 0 ? (
+            <section>
+              <h2 className="text-lg font-bold">Saved today</h2>
+              <ul className="mt-3 space-y-3">
+                {mine.map((m) => (
+                  <SavedCard key={m.id} moment={m} newest={m === newest} fresh={fresh && m === newest} onUndo={undo} />
+                ))}
+              </ul>
+              <Link
+                href={`${base}/after`}
+                className="mt-5 flex min-h-14 items-center justify-center rounded-lg border-2 border-board-line px-5 text-center text-lg font-bold hover:border-chalk-soft"
+              >
+                Class is over, show me the list
+              </Link>
+            </section>
+          ) : (
+            data && (
+              <section>
+                <h2 className="text-lg font-bold">
+                  {people > 1 ? `You and ${people - 1} ${people === 2 ? "classmate" : "classmates"}` : "How it works"}
+                </h2>
+                <ol className="mt-3 space-y-3">
+                  {NEXT.map((text, i) => (
+                    <li key={text} className="flex gap-3 text-lg leading-snug text-chalk-soft">
+                      <span className="font-bold text-chalk">{i + 1}</span>
+                      {text}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )
+          )}
+
+          {demo && <p className="mt-6 text-sm text-chalk-soft">Demo class. Your classmates here are simulated.</p>}
+          {!demo && people === 1 && (
+            <section className="mt-7 border-t border-board-line pt-5">
+              <h2 className="text-lg font-bold">You&rsquo;re the first one here</h2>
+              <p className="mt-1 leading-snug text-chalk-soft">
+                Your marks are saved either way. Explanations need classmates, so put the link where your class already talks.
+              </p>
+              <Link
+                href={`${base}/invite`}
+                className="mt-4 flex min-h-14 items-center justify-center rounded-lg bg-marker px-5 text-lg font-bold text-ink hover:brightness-95"
+              >
+                Invite your class
+              </Link>
+            </section>
+          )}
+        </div>
+      </div>
+    </Page>
   );
 }
