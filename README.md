@@ -82,7 +82,7 @@ node scripts/smoke.mjs <site>              # walk the whole path on a running si
 - Grouping uses time, not meaning. Two people can tap in the same minute for different reasons.
 - A class has to be opened once with signal before it works without it.
 - A lecture with more than two quiet hours in the middle would show up as two.
-- Notifications are a bonus. In our own runs in fresh Chrome profiles the push service accepted every message, but some didn't show up within 30 seconds. iPhone browsers only allow them for apps added to the Home Screen. The start page and the "New" badge don't depend on them.
+- Notifications are a bonus. In our own runs in fresh Chrome profiles the push service accepted every message, but some didn't show up within 30 seconds. Turning them on for the first time can take a browser over half a minute, so that goes on in the background. iPhone browsers only allow them for apps added to the Home Screen. The start page and the "New" badge don't depend on them.
 - We haven't measured whether it improves understanding, or whether people explain more because of the thanks.
 
 ## Use of AI
