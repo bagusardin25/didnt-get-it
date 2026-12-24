@@ -64,6 +64,7 @@ node scripts/smoke.mjs <site>              # walk the whole path on a running si
 | Taps are stored on the phone first | Lecture halls have bad signal. A late tap still lands at the minute it was made. |
 | Class pages are saved on the phone after the first visit | A class opens in a lecture hall without signal. Getting new explanations and saving "Got it" still need a connection. |
 | One lock per class and day while grouping | Phones that tap together end up in one moment, not several. |
+| Tables are only prepared after they changed, not on every server start | Preparing them locks them. New servers start exactly when a whole class shows up, and used to block the phones that were already there. |
 | A random id per phone, never returned by the server | Nobody can link two taps to the same person. A test checks this. |
 | Thanks belong to one explanation, once per person | The author gets a true number, and the explanation that helped most comes first. |
 | A follow-up question is stored apart from the first one | The first question still matches its explanation, and the spot goes back on the list. |
