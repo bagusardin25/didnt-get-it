@@ -6,6 +6,7 @@ const LINES: Record<NonNullable<Moment["board"]>, string[]> = {
   fuel: ["fuel up,  delivery up,", "every price up"],
   debt: ["2025:  spent 110, earned 100", "2026:  spent 120, earned 100"],
   shortage: ["want it: 10", "for sale: 5"],
+  floor: ["shops charge $5", "lowest allowed: $3"],
 };
 
 /** A small picture of the board, for lists. */

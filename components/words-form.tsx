@@ -1,12 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useClass } from "@/lib/class";
 
+type Props = {
+  momentId: string;
+  label?: string;
+  hint?: string;
+  /** What I wrote before, to change it. */
+  before?: string;
+  /** About what an explanation left out. */
+  followUp?: boolean;
+  onBoard?: boolean;
+  onDone?: () => void;
+};
+
 /** Nobody can explain "10:42". A few words tell classmates what to explain. */
-export function WordsForm({ momentId }: { momentId: string }) {
+export function WordsForm({
+  momentId,
+  label = "What lost you?",
+  hint = "A few words, so a classmate knows what to explain.",
+  before = "",
+  followUp,
+  onBoard,
+  onDone,
+}: Props) {
   const { api } = useClass();
-  const [words, setWords] = useState("");
+  const id = useId();
+  const [words, setWords] = useState(before);
   const [problem, setProblem] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -18,40 +39,49 @@ export function WordsForm({ momentId }: { momentId: string }) {
     }
     setSaving(true);
     try {
-      await api.setWords(momentId, words);
-    } catch (error) {
-      setProblem(error instanceof Error && error.message ? error.message : "Not saved. Try again.");
-      setSaving(false);
+      await api.ask(momentId, words, followUp);
+      onDone?.();
+    } catch {
+      setProblem("Not saved. Your words are still here, try again.");
     }
+    setSaving(false);
   }
 
   return (
-    <form onSubmit={save} className="mt-6 rounded-xl bg-desk p-4">
-      <label htmlFor="words" className="font-bold">
-        What lost you?
+    <form onSubmit={save} className={onBoard ? "mt-3" : "rise rounded-xl bg-desk p-4"}>
+      <label htmlFor={id} className={onBoard ? "sr-only" : "text-lg font-bold"}>
+        {label}
       </label>
-      <p className="mt-1 text-ink-soft">A few words, so a classmate knows what to explain.</p>
-      <div className="mt-3 flex flex-wrap gap-2">
+      {!onBoard && hint && <p className="mt-0.5 text-ink-soft">{hint}</p>}
+      <div className={`flex flex-wrap gap-2 ${onBoard ? "" : "mt-3"}`}>
         <input
-          id="words"
+          id={id}
           value={words}
           maxLength={90}
+          enterKeyHint="done"
+          autoComplete="off"
           onChange={(e) => {
             setWords(e.target.value);
             setProblem("");
           }}
-          placeholder="Why not just print more money?"
-          className="min-h-12 min-w-0 flex-[1_1_14rem] rounded-lg border border-ink-soft bg-paper px-3 text-lg placeholder:text-ink-soft"
+          placeholder={onBoard ? "What lost you? (optional)" : followUp ? "But why can't…" : "Why not just print more money?"}
+          className={`min-h-12 min-w-0 flex-[1_1_12rem] rounded-lg border px-3 text-lg ${
+            onBoard
+              ? "border-chalk-soft bg-board placeholder:text-chalk-soft"
+              : "border-ink-soft bg-paper placeholder:text-ink-soft"
+          }`}
         />
         <button
           type="submit"
           disabled={saving}
-          className="min-h-12 rounded-lg bg-ink px-5 font-bold text-paper disabled:opacity-60"
+          className={`min-h-12 rounded-lg px-5 font-bold disabled:opacity-60 ${
+            onBoard ? "border-2 border-chalk-soft hover:border-chalk" : "bg-ink text-paper"
+          }`}
         >
-          Save
+          {saving ? "Saving…" : "Save"}
         </button>
       </div>
-      <p role="alert" className="mt-1 font-semibold text-alert">
+      <p role="alert" className={`mt-1 font-semibold empty:hidden ${onBoard ? "text-marker" : "text-alert"}`}>
         {problem}
       </p>
     </form>

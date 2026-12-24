@@ -110,15 +110,28 @@ p {
   animation: swipe 620ms cubic-bezier(0.5, 0, 0.1, 1) both;
 }
 
+/* Someone else was lost here too. */
 @keyframes land {
   from {
-    transform: translateY(70px) scaleY(1.8);
+    transform: translateY(26px) scaleY(1.6);
     opacity: 0;
   }
 }
 
 .land {
-  animation: land 420ms 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: land 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Someone just got it. */
+@keyframes lit {
+  from {
+    transform: scaleY(1.7);
+  }
+}
+
+.lit {
+  transform-origin: bottom;
+  animation: lit 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 @keyframes rise {
@@ -130,6 +143,12 @@ p {
 
 .rise {
   animation: rise 240ms ease-out both;
+}
+
+/* Set before the first paint for phones that already have classes, so the start page doesn't jump. */
+html:not([data-returning]) .returning,
+html[data-returning] .newcomer {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

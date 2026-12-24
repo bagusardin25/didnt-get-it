@@ -1,15 +1,27 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { HttpError, liveApi, nowMinutes } from "./live";
-import { DEMO_NOW, mockApi } from "./mock";
-import type { ClassApi, ClockMinutes } from "./types";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { HttpError, liveApi, NEWS_SEEN, nowMinutes, savedClasses } from "./live";
+import { DEMO_NAME, DEMO_NOW, mockApi } from "./mock";
+import type { ClassApi, ClockMinutes, News } from "./types";
+
+const NEWS_EVERY_MS = 20_000;
 
 interface ClassValue {
   api: ClassApi;
   /** Where this class's pages live. */
   base: string;
   demo: boolean;
+  code?: string;
 }
 
 const ClassContext = createContext<ClassValue | null>(null);
@@ -19,7 +31,7 @@ export function ClassProvider({ code, children }: { code?: string; children: Rea
   const value = useMemo<ClassValue>(
     () =>
       code
-        ? { api: liveApi(code), base: `/c/${code}`, demo: false }
+        ? { api: liveApi(code), base: `/c/${code}`, demo: false, code }
         : { api: mockApi, base: "/class/demo", demo: true },
     [code],
   );
@@ -32,10 +44,48 @@ export function useClass(): ClassValue {
   return value;
 }
 
+/** The class name, as soon as this phone knows it. */
+export function useClassName(): string {
+  const { code } = useClass();
+  const classes = useSyncExternalStore(savedClasses.subscribe, savedClasses.get, savedClasses.getOnServer);
+  return code ? (classes.find((c) => c.code === code)?.name ?? "") : DEMO_NAME;
+}
+
+/** What is new for me here. Asked less often than the lists, because every page shows it. */
+export function useNews(): News | undefined {
+  const { api, demo } = useClass();
+  const [news, setNews] = useState<News>();
+
+  useEffect(() => {
+    let current = true;
+    const load = () => {
+      if (document.visibilityState !== "visible") return;
+      api.news().then(
+        (next) => current && setNews(next),
+        () => {},
+      );
+    };
+    load();
+    const timer = setInterval(load, NEWS_EVERY_MS);
+    const stop = demo ? api.subscribe(load) : () => {};
+    window.addEventListener(NEWS_SEEN, load);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      current = false;
+      clearInterval(timer);
+      stop();
+      window.removeEventListener(NEWS_SEEN, load);
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, [api, demo]);
+
+  return news;
+}
+
 type Result<T> = { data: T | undefined; problem: "missing" | "offline" | null; reload: () => void };
 
-/** Runs a query, and runs it again whenever the class changes. */
-export function useQuery<T>(query: (api: ClassApi) => Promise<T>, key = ""): Result<T> {
+/** Runs a query, and runs it again whenever the class changes, unless `live` is off. */
+export function useQuery<T>(query: (api: ClassApi) => Promise<T>, key = "", live = true): Result<T> {
   const { api } = useClass();
   const [data, setData] = useState<T>();
   const [problem, setProblem] = useState<Result<T>["problem"]>(null);
@@ -63,8 +113,8 @@ export function useQuery<T>(query: (api: ClassApi) => Promise<T>, key = ""): Res
 
   useEffect(() => {
     load();
-    return api.subscribe(load);
-  }, [api, load, key]);
+    return live ? api.subscribe(load) : undefined;
+  }, [api, load, key, live]);
 
   return { data, problem, reload: load };
 }
