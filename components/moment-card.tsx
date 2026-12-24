@@ -3,25 +3,44 @@
 import { ArrowRight, Check } from "lucide-react";
 import Link from "next/link";
 import { useClass } from "@/lib/class";
-import { clock, crowd } from "@/lib/format";
+import { clock, crowd, headline, people, stillUnclear } from "@/lib/format";
 import type { Moment } from "@/lib/types";
 import { BoardThumb } from "./board";
 
+type Step = {
+  text: string;
+  /** In a list, yellow is for you and dark is something you can give. */
+  look?: "read" | "give";
+  /** Nothing to do right now. */
+  still?: boolean;
+};
+
 /** What this card is for, in the words on its button. */
-function nextStep(moment: Moment): { text: string; strong: boolean } {
+function nextStep(moment: Moment): Step {
   const explained = moment.explanations.length > 0;
-  if (!moment.mine) return { text: explained ? "Add your explanation" : "Explain this", strong: !explained };
-  if (moment.status === "got-it") return { text: "Read it again", strong: false };
-  if (explained) return { text: "Read the explanation", strong: true };
-  if (!moment.words) return { text: "Say what lost you", strong: true };
-  return { text: "Waiting for a classmate", strong: false };
+  if (moment.id.startsWith("tap-")) return { text: "Waiting for signal", still: true };
+  if (moment.mine) {
+    if (moment.status === "got-it") return { text: "Read it again" };
+    if (explained) return { text: "Read the explanation", look: "read" };
+    if (!moment.questions.length) return { text: "Say what lost you", look: "read" };
+    return { text: "Waiting for a classmate", still: true };
+  }
+  const mine = moment.explanations.filter((e) => e.mine);
+  const helped = mine.reduce((n, e) => n + e.helped, 0);
+  if (explained && moment.open) return { text: "I can explain the rest", look: "give" };
+  if (helped > 0) return { text: `${people(helped)} got it because of you` };
+  if (mine.length) return { text: "You explained this" };
+  if (explained) return { text: "See the explanation" };
+  if (!moment.questions.length && !moment.photo) return { text: "Nobody said why yet", still: true };
+  return { text: "I can explain this", look: "give" };
 }
 
-export function MomentCard({ moment }: { moment: Moment }) {
+export function MomentCard({ moment, showDay }: { moment: Moment; showDay?: boolean }) {
   const { base } = useClass();
   const got = moment.mine && moment.status === "got-it";
   const unsent = moment.id.startsWith("tap-");
   const step = nextStep(moment);
+  const unclear = moment.open && !moment.mine ? stillUnclear(moment) : undefined;
 
   const body = (
     <>
@@ -32,27 +51,32 @@ export function MomentCard({ moment }: { moment: Moment }) {
           </span>
         )}
         <span className="min-w-0 flex-1">
-          <span className="block text-ink-soft">
-            {clock(moment.at)}, {crowd(moment.count, moment.mine)}
+          <span className="flex items-start justify-between gap-2 text-ink-soft">
+            <span>
+              {showDay && moment.when ? `${moment.when}, ` : ""}
+              {clock(moment.at)}, {crowd(moment.count, moment.mine)}
+            </span>
+            {moment.fresh && <span className="shrink-0 rounded bg-ink px-2 py-0.5 text-sm font-bold text-paper">New</span>}
           </span>
-          <span className={`mt-0.5 block text-xl leading-snug font-bold ${got ? "text-ink-soft line-through decoration-1" : ""}`}>
-            {moment.words ?? (moment.photo ? "See the photo" : "No words yet")}
+          <span className={`mt-0.5 block text-xl leading-snug font-bold break-words ${got ? "text-ink-soft" : ""}`}>
+            {headline(moment) ?? (moment.photo ? "See the photo" : "No words yet")}
           </span>
+          {unclear && <span className="mt-1 block leading-snug break-words text-ink-soft">Still unclear: {unclear}</span>}
         </span>
       </span>
       <span
-        className={`mt-4 flex min-h-12 items-center justify-center gap-2 rounded-lg px-4 font-bold ${
-          step.strong && !unsent ? "bg-marker" : "bg-desk text-ink-soft"
+        className={`mt-4 flex min-h-12 items-center justify-center gap-2 rounded-lg px-4 text-center font-bold ${
+          step.look === "read" ? "bg-marker" : step.look === "give" ? "bg-ink text-paper" : "bg-desk text-ink-soft"
         }`}
       >
         {got && <Check aria-hidden className="size-5" strokeWidth={3} />}
-        {unsent ? "Waiting for signal" : step.text}
-        {!unsent && step.text !== "Waiting for a classmate" && <ArrowRight aria-hidden className="size-5" />}
+        {step.text}
+        {!step.still && <ArrowRight aria-hidden className="size-5 shrink-0" />}
       </span>
     </>
   );
 
-  const box = "block rounded-xl border-2 border-line p-3";
+  const box = "block rounded-xl border-2 border-line bg-paper p-3";
   return (
     <li>
       {unsent ? (
@@ -62,6 +86,27 @@ export function MomentCard({ moment }: { moment: Moment }) {
           {body}
         </Link>
       )}
+    </li>
+  );
+}
+
+/** A moment that needs nothing from you, on one line. */
+export function MomentRow({ moment, showDay }: { moment: Moment; showDay?: boolean }) {
+  const { base } = useClass();
+  return (
+    <li className="border-b border-line last:border-0">
+      <Link href={`${base}/m/${moment.id}`} className="group flex min-h-16 items-center gap-3 py-3">
+        <span className="min-w-0 flex-1">
+          <span className="block leading-snug font-semibold break-words underline-offset-4 group-hover:underline">
+            {headline(moment) ?? (moment.photo ? "See the photo" : `Lost at ${clock(moment.at)}`)}
+          </span>
+          <span className="mt-0.5 block text-sm text-ink-soft">
+            {showDay && moment.when ? `${moment.when}, ` : ""}
+            {clock(moment.at)}, {moment.got} of {moment.count} get it now
+          </span>
+        </span>
+        <ArrowRight aria-hidden className="size-5 shrink-0 text-ink-soft" />
+      </Link>
     </li>
   );
 }

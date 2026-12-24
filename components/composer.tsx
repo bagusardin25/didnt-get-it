@@ -3,10 +3,16 @@
 import { Camera, Mic, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useClass } from "@/lib/class";
+import { people } from "@/lib/format";
 import { shrinkPhoto } from "@/lib/photo";
 
 const MAX_SECONDS = 60;
-const MAX_TEXT = 400;
+const MAX_TEXT = 600;
+/** The first words are the hard part. */
+const STARTERS = ["Think of it like ", "For example, ", "What made it click: "];
+const DEMO_ANSWER =
+  "A deficit is one year: you spent 110 and earned 100, so you're 10 short. Debt is all those shortfalls added up. This year's deficit makes the debt bigger.";
+const draftKey = (momentId: string) => `didnt-get-it:draft:${momentId}`;
 
 const toDataUrl = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
@@ -63,8 +69,9 @@ function useRecorder(onDone: (voice: string, seconds: number) => void, onProblem
 type Props = { momentId: string; waiting: number; onSent: () => void; onCancel?: () => void };
 
 export function Composer({ momentId, waiting, onSent, onCancel }: Props) {
-  const { api } = useClass();
-  const [text, setText] = useState("");
+  const { api, demo } = useClass();
+  const [text, setText] = useState(() => localStorage.getItem(draftKey(momentId)) ?? "");
+  const box = useRef<HTMLTextAreaElement>(null);
   const [photo, setPhoto] = useState<string>();
   const [voice, setVoice] = useState<{ url: string; seconds: number }>();
   const [sending, setSending] = useState(false);
@@ -73,7 +80,26 @@ export function Composer({ momentId, waiting, onSent, onCancel }: Props) {
   const recorder = useRecorder((url, seconds) => setVoice({ url, seconds }), setProblem);
 
   const recording = recorder.seconds !== null;
-  const people = waiting === 1 ? "1 person" : `${waiting} people`;
+  const left = MAX_TEXT - text.length;
+
+  useEffect(() => box.current?.focus(), []);
+
+  /** Kept on this phone, so leaving the page doesn't lose it. */
+  function write(next: string) {
+    setText(next);
+    setProblem("");
+    try {
+      if (next) localStorage.setItem(draftKey(momentId), next);
+      else localStorage.removeItem(draftKey(momentId));
+    } catch {
+      // Only a draft.
+    }
+  }
+
+  function start(words: string) {
+    write(words.slice(0, MAX_TEXT));
+    box.current?.focus();
+  }
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -85,6 +111,7 @@ export function Composer({ momentId, waiting, onSent, onCancel }: Props) {
     setProblem("");
     try {
       await api.explain(momentId, { text: text.trim(), photo, voice: voice?.url, voiceSeconds: voice?.seconds });
+      write("");
       onSent();
     } catch {
       setProblem("It wasn't sent. Your explanation is still here, try again.");
@@ -111,16 +138,29 @@ export function Composer({ momentId, waiting, onSent, onCancel }: Props) {
       </label>
       <textarea
         id="explanation"
+        ref={box}
         value={text}
         maxLength={MAX_TEXT}
-        onChange={(e) => {
-          setText(e.target.value);
-          setProblem("");
-        }}
-        rows={4}
-        placeholder="The bit that made it click for me was…"
-        className="mt-2 block w-full resize-y rounded-lg border border-ink-soft bg-paper p-3 text-lg leading-snug placeholder:text-ink-soft"
+        onChange={(e) => write(e.target.value)}
+        rows={5}
+        aria-describedby="explanation-hint"
+        className="mt-2 block w-full resize-y rounded-lg border border-ink-soft bg-paper p-3 text-lg leading-snug"
       />
+      {!text && (
+        <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Ways to start">
+          {(demo ? ["Use a sample answer"] : STARTERS).map((words) => (
+            <button
+              key={words}
+              type="button"
+              onClick={() => start(demo ? DEMO_ANSWER : words)}
+              className="min-h-11 rounded-full border border-ink-soft bg-paper px-4 font-semibold hover:border-ink"
+            >
+              {demo ? words : `${words.trim()}…`}
+            </button>
+          ))}
+        </div>
+      )}
+      {left < 80 && <p className="mt-1 text-sm text-ink-soft">{left} characters left</p>}
 
       {photo && (
         <div className="relative mt-3 w-fit">
@@ -186,7 +226,7 @@ export function Composer({ momentId, waiting, onSent, onCancel }: Props) {
           disabled={sending || recording}
           className="min-h-12 rounded-lg bg-ink px-5 font-bold text-paper disabled:opacity-60"
         >
-          {sending ? "Sending…" : waiting > 0 ? `Send to ${people}` : "Send"}
+          {sending ? "Sending…" : waiting > 0 ? `Send to ${people(waiting)}` : "Send"}
         </button>
         {onCancel && (
           <button type="button" onClick={onCancel} className="min-h-12 rounded-lg px-4 font-semibold hover:bg-paper">
@@ -194,7 +234,9 @@ export function Composer({ momentId, waiting, onSent, onCancel }: Props) {
           </button>
         )}
       </div>
-      <p className="mt-3 text-sm text-ink-soft">Your name isn&rsquo;t shown.</p>
+      <p id="explanation-hint" className="mt-3 text-sm text-ink-soft">
+        Your name isn&rsquo;t shown. Not completely sure? Say so, it still helps.
+      </p>
     </form>
   );
 }

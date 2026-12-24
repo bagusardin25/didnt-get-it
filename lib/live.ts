@@ -4,11 +4,14 @@ import { newId } from "./id";
 import { Outbox, type QueuedTap } from "./outbox";
 import { splitLectures } from "./sessions";
 import { clock } from "./format";
-import type { ClassApi, ClockMinutes, DayView, Lecture, Moment, NewExplanation, Status } from "./types";
+import type { ClassApi, ClockMinutes, DayView, Lecture, Moment, News, NewExplanation, Status } from "./types";
 
 const POLL_MS = 4000;
 const JOIN_MINUTES = 1.5;
 const KEY = "didnt-get-it";
+
+/** Fired when something stops being news, so the badge goes away at once. */
+export const NEWS_SEEN = "news-seen";
 
 export class HttpError extends Error {
   readonly status: number;
@@ -18,13 +21,15 @@ export class HttpError extends Error {
   }
 }
 
-type WireMoment = Omit<Moment, "at" | "photo" | "explanations" | "pending" | "board"> & {
+type WireMoment = Omit<Moment, "at" | "when" | "photo" | "explanations" | "pending" | "board"> & {
   day: string;
   at: string;
   photo?: string;
   explanations: Moment["explanations"];
 };
-type WireDay = { course: { code: string; name: string }; day?: string; moments: WireMoment[] };
+type WireDay = { course: SavedClass; people?: number; day?: string; moments: WireMoment[] };
+type WireAfter = WireDay & { days: { day: string; count: number }[]; waiting: WireMoment[]; helped: number };
+type WireExam = { course: SavedClass; moments: WireMoment[]; done: WireMoment[]; hardest: WireMoment[] };
 
 export interface SavedClass {
   code: string;
@@ -108,10 +113,29 @@ export const savedClasses = {
     writeJson(CLASSES, [course, ...list.filter((c) => c.code !== course.code)].slice(0, 12));
     classListeners.forEach((l) => l());
   },
+  forget(code: string) {
+    writeJson(CLASSES, savedClasses.get().filter((c) => c.code !== code));
+    classListeners.forEach((l) => l());
+  },
   subscribe(listener: () => void) {
     classListeners.add(listener);
     return () => classListeners.delete(listener);
   },
+};
+
+/** What changed in all my classes, for the start page. */
+export async function newsFor(codes: string[]): Promise<Map<string, News>> {
+  if (!codes.length) return new Map();
+  const { classes } = await remembered<{ classes: (News & { code: string })[] }>(`/news?classes=${codes.join(",")}`);
+  return new Map(classes.map((c) => [c.code, c]));
+}
+
+/* ---------- Notifications ---------- */
+
+export const pushServer = {
+  key: async () => (await call<{ key: string }>("GET", "/push")).key,
+  save: (subscription: PushSubscriptionJSON) => call("POST", "/push", subscription),
+  remove: () => call("DELETE", "/push"),
 };
 
 export async function createClass(name: string): Promise<SavedClass> {
@@ -134,6 +158,11 @@ function dateAt(minutes: ClockMinutes): Date {
   return new Date(d.getTime() + minutes * 60_000);
 }
 
+const prettyDay = (day: string) =>
+  day === dayOf(new Date())
+    ? "Today"
+    : new Date(`${day}T12:00:00`).toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short" });
+
 function lectureFor(name: string, day: string, moments: Moment[]): Lecture {
   const today = day === dayOf(new Date());
   const times = moments.map((m) => m.at);
@@ -141,7 +170,7 @@ function lectureFor(name: string, day: string, moments: Moment[]): Lecture {
   const first = times.length ? Math.min(...times) : 9 * 60;
   const last = times.length ? Math.max(...times) : first;
   const start = Math.floor(first / 30) * 30;
-  const pretty = new Date(`${day}T12:00:00`).toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short" });
+  const pretty = prettyDay(day);
   return {
     title: name,
     label: pretty,
@@ -164,10 +193,14 @@ function lecturesOf(name: string, day: string, moments: Moment[]): DayView[] {
 const fromWire = (m: WireMoment): Moment => ({
   id: m.id,
   at: minutesOf(new Date(m.at)),
+  when: prettyDay(m.day),
   count: m.count,
+  got: m.got,
   mine: m.mine,
   status: m.status,
-  words: m.words,
+  questions: m.questions ?? [],
+  open: m.open ?? m.explanations.length === 0,
+  fresh: m.fresh,
   photo: m.photo && `/api/media/${m.photo}`,
   taps: m.taps,
   explanations: m.explanations.map((e) => ({
@@ -197,8 +230,11 @@ export function withPending(moments: Moment[], pending: { id: string; at: ClockM
         id: `tap-${tap.id}`,
         at: tap.at,
         count: 1,
+        got: 0,
         mine: true,
         status: "lost",
+        questions: [],
+        open: true,
         photo: tap.photo,
         taps: [tap.id],
         pending: true,
@@ -242,28 +278,40 @@ function createLiveApi(code: string): ClassApi {
       .filter((t) => t.day === day)
       .map((t) => ({ id: t.id, at: minutesOf(new Date(t.at)), photo: t.photo }));
 
-  async function loadDay(query: string, cacheKey: string): Promise<WireDay> {
-    const key = `${KEY}:seen:${code}:${cacheKey}`;
+  const cached = (name: string) => `${KEY}:seen:${code}:${name}`;
+
+  /** Reads from the server, or shows what this phone saw last when there is no signal. */
+  async function load<T extends { course: SavedClass }>(path: string, name: string, empty: Omit<T, "course">): Promise<T> {
     try {
-      const day = await call<WireDay>("GET", `/classes/${code}/moments${query}`);
-      savedClasses.remember(day.course);
-      writeJson(key, day);
-      return day;
+      const fresh = await call<T>("GET", `/classes/${code}${path}`);
+      savedClasses.remember(fresh.course);
+      writeJson(cached(name), fresh);
+      return fresh;
     } catch (error) {
       if (error instanceof HttpError && error.status < 500) throw error;
-      const seen = readJson<WireDay | null>(key, null);
+      const seen = readJson<T | null>(cached(name), null);
       if (seen) return seen;
       const known = savedClasses.get().find((c) => c.code === code);
-      if (known) return { course: known, moments: [] };
+      if (known) return { ...empty, course: known } as T;
       throw error;
     }
   }
 
   /** Lists already carry whole moments, so one can open without signal even the first time. */
   const inLists = (id: string) =>
-    [`${KEY}:seen:${code}:today`, `${KEY}:seen:${code}:latest`, `${KEY}:seen:/classes/${code}/exam`]
-      .flatMap((key) => readJson<WireDay | null>(key, null)?.moments ?? [])
+    ["today", "after", "exam"]
+      .map((name) => readJson<Partial<WireAfter & WireExam> | null>(cached(name), null))
+      .flatMap((list) => [list?.moments, list?.waiting, list?.done, list?.hardest].flatMap((part) => part ?? []))
       .find((m) => m.id === id);
+
+  /** Counted once per phone. Without signal it tries again next time. */
+  const entered = `${KEY}:entered:${code}`;
+  async function enter() {
+    if (localStorage.getItem(entered)) return;
+    await call("POST", `/classes/${code}/enter`);
+    writeJson(entered, 1);
+    changed();
+  }
 
   const view = (data: WireDay, day: string): DayView => {
     const moments = withPending(
@@ -276,21 +324,49 @@ function createLiveApi(code: string): ClassApi {
   const pulse = () => {
     if (document.visibilityState !== "visible") return;
     void box().flush();
+    void enter().catch(() => {});
     changed();
   };
 
   return {
     async today() {
       const day = dayOf(new Date());
-      return view(await loadDay(`?day=${day}`, "today"), day);
+      const data = await load<WireDay>(`/moments?day=${day}`, "today", { moments: [] });
+      return { ...view(data, day), people: data.people ?? 1 };
     },
-    async latest() {
+    async after(wanted) {
       const today = dayOf(new Date());
-      const data = await loadDay("", "latest");
-      const day = pendingFor(today).length ? today : (data.day ?? today);
+      const empty = { moments: [], days: [], waiting: [], helped: 0 };
+      // Only the last day is kept for later, or opening an old one would replace it.
+      const data = await load<WireAfter>(`/after${wanted ? `?day=${wanted}` : ""}`, wanted ? "after-old" : "after", empty);
+      if (wanted && data.day !== wanted) throw new Error("That day isn't on this phone");
+      const day = wanted ?? (pendingFor(today).length ? today : (data.day ?? today));
       const all = view(data, day);
       const lectures = lecturesOf(data.course.name, day, all.moments).reverse();
-      return lectures.length ? lectures : [all];
+      const days = data.days.map((d) => ({ ...d, label: prettyDay(d.day) }));
+      if (!days.some((d) => d.day === day)) days.unshift({ day, label: prettyDay(day), count: all.moments.length });
+      return {
+        day,
+        lectures: lectures.length ? lectures : [all],
+        days,
+        waiting: data.waiting.map(fromWire),
+        helped: data.helped,
+        people: data.people ?? 1,
+      };
+    },
+    async exam() {
+      const data = await load<WireExam>("/exam", "exam", { moments: [], done: [], hardest: [] });
+      const days = [...new Set(data.moments.map((m) => m.day))];
+      return {
+        lost: days.flatMap((day) =>
+          lecturesOf(data.course.name, day, data.moments.filter((m) => m.day === day).map(fromWire)).reverse(),
+        ),
+        done: data.done.map(fromWire),
+        hardest: data.hardest.map(fromWire),
+      };
+    },
+    async news() {
+      return (await newsFor([code])).get(code) ?? { explained: 0, thanks: 0, waiting: 0 };
     },
     async tap(at) {
       const when = dateAt(at);
@@ -310,6 +386,10 @@ function createLiveApi(code: string): ClassApi {
       await call("POST", `/classes/${code}/taps`, { id: tapId, at: when.toISOString(), day: dayOf(when), photo });
       changed();
     },
+    async join(momentId) {
+      await call("POST", `/moments/${momentId}/join`);
+      changed();
+    },
     async undo(moment) {
       box().remove(moment.taps);
       if (!moment.id.startsWith("tap-")) await call("DELETE", `/moments/${moment.id}`);
@@ -325,29 +405,33 @@ function createLiveApi(code: string): ClassApi {
         throw error;
       }
     },
-    async setWords(momentId, words) {
-      await call("PUT", `/moments/${momentId}/words`, { words });
+    async ask(momentId, words, followUp) {
+      await call("PUT", `/moments/${momentId}/words`, { words, followUp });
       changed();
     },
     async explain(momentId, input: NewExplanation) {
       await call("POST", `/moments/${momentId}/explanations`, { id: newId(), ...input });
       changed();
     },
-    async setStatus(momentId, status: Status) {
-      await call("PUT", `/moments/${momentId}/status`, { status });
+    async removeExplanation(explanationId) {
+      await call("DELETE", `/explanations/${explanationId}`);
+      changed();
+    },
+    async setStatus(momentId, status: Status, helpedBy) {
+      await call("PUT", `/moments/${momentId}/status`, { status, helpedBy });
+      changed();
+    },
+    async seen(momentId) {
+      await call("POST", `/moments/${momentId}/seen`);
+      window.dispatchEvent(new Event(NEWS_SEEN));
+    },
+    async reportQuestion(questionId) {
+      await call("POST", `/questions/${questionId}/report`);
       changed();
     },
     async report(explanationId) {
       await call("POST", `/explanations/${explanationId}/report`);
       changed();
-    },
-    async stillLost() {
-      const data = await remembered<WireDay>(`/classes/${code}/exam`);
-      savedClasses.remember(data.course);
-      const days = [...new Set(data.moments.map((m) => m.day))];
-      return days.flatMap((day) =>
-        lecturesOf(data.course.name, day, data.moments.filter((m) => m.day === day).map(fromWire)).reverse(),
-      );
     },
     subscribe(listener) {
       listeners.add(listener);
@@ -356,6 +440,7 @@ function createLiveApi(code: string): ClassApi {
         window.addEventListener("online", pulse);
         document.addEventListener("visibilitychange", pulse);
         void box().flush();
+        void enter().catch(() => {});
       }
       return () => {
         listeners.delete(listener);
