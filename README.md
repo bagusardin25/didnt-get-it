@@ -2,7 +2,7 @@
 
 **Tap when you're lost. A classmate who got it explains it once, for everyone who didn't.**
 
-[Demo video (2:16)](https://youtu.be/1D_kUciSMSY) · [Live app](https://didnt-get-it.vercel.app) · [Demo class](https://didnt-get-it.vercel.app/class/demo) · Built for [Cosmo Hacks 2026](https://cosmohacks.devpost.com/), College+ division
+[Demo video (2:13)](https://youtu.be/T2xqsPfyzLw) · [Live app](https://didnt-get-it.vercel.app) · [Demo class](https://didnt-get-it.vercel.app/class/demo) · Built for [Cosmo Hacks 2026](https://cosmohacks.devpost.com/), College+ division
 
 ![Tapping in class, the list after class, reading an explanation, and seeing that yours helped](docs/screens.png)
 
