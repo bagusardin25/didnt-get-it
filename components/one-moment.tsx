@@ -227,7 +227,7 @@ export function OneMoment({ id }: { id: string }) {
           </p>
         ) : (
           <>
-            <p ref={result} tabIndex={-1} role="status" className="mt-3 text-xl leading-snug font-bold outline-none">
+            <p ref={result} tabIndex={-1} role="status" className="mt-3 text-xl leading-snug font-bold outline-none!">
               {helped > 0 ? (
                 <>
                   <span className="marked">{people(helped)}</span> got it because of you.
