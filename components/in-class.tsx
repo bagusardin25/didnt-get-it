@@ -4,7 +4,7 @@ import { Camera, Check, EyeOff, LoaderCircle, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useClass, useClock, useQuery } from "@/lib/class";
-import { clock, headline } from "@/lib/format";
+import { clock, firstQuestion } from "@/lib/format";
 import { shrinkPhoto } from "@/lib/photo";
 import type { Moment, TapResult } from "@/lib/types";
 import { BoardThumb } from "./board";
@@ -30,12 +30,15 @@ function SavedCard({
   moment,
   fresh,
   newest,
+  asks,
   onUndo,
 }: {
   moment: Moment;
   /** Tapped seconds ago. */
   fresh: boolean;
   newest: boolean;
+  /** Room for a few words, on the last tap only. */
+  asks: boolean;
   onUndo: () => void;
 }) {
   const { api } = useClass();
@@ -60,6 +63,7 @@ function SavedCard({
     }
   }
 
+  const said = firstQuestion(moment);
   const sending = photo?.step === "sending";
   const picture = sending ? photo.preview : moment.photo;
 
@@ -109,7 +113,9 @@ function SavedCard({
               </button>
             )}
           </div>
-          {headline(moment) && <p className="leading-snug font-semibold break-words">{headline(moment)}</p>}
+          {said && (
+            <p className="leading-snug font-semibold break-words">{said.mine ? said.text : `A classmate: “${said.text}”`}</p>
+          )}
           <p className="mt-0.5 leading-snug text-chalk-soft">{crowdLine(moment, fresh)}</p>
           <p role="status" className="leading-snug font-semibold text-marker">
             {sending && "Sending your photo…"}
@@ -123,7 +129,13 @@ function SavedCard({
           <Tally key={moment.id} count={moment.count} got={0} onBoard arrive label={`${moment.count} people, one stroke each`} />
         </div>
       )}
-      {newest && !moment.pending && !headline(moment) && <WordsForm momentId={moment.id} onBoard />}
+      {asks && !moment.pending && !said?.mine && (
+        <WordsForm
+          momentId={moment.id}
+          onBoard
+          label={`${said ? "Something else lost you?" : "What lost you?"} The slide number is enough.`}
+        />
+      )}
       <input
         ref={input}
         type="file"
@@ -265,7 +277,14 @@ export function InClass() {
               <h2 className="text-lg font-bold">Saved today</h2>
               <ul className="mt-3 space-y-3">
                 {mine.map((m) => (
-                  <SavedCard key={m.id} moment={m} newest={m === newest} fresh={fresh && m === newest} onUndo={undo} />
+                  <SavedCard
+                    key={m.id}
+                    moment={m}
+                    newest={m === newest}
+                    fresh={fresh && m === newest}
+                    asks={m === (newest ?? mine[0])}
+                    onUndo={undo}
+                  />
                 ))}
               </ul>
               <Link

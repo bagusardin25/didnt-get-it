@@ -5,7 +5,7 @@ import { Check, Flag, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useClass, useClassName, useQuery } from "@/lib/class";
-import { clock, crowd, headline, people, stillLost } from "@/lib/format";
+import { clock, crowd, firstQuestion, people, stillLost } from "@/lib/format";
 import type { Explanation, Moment, Question, Status } from "@/lib/types";
 import { Board } from "./board";
 import { Coach } from "./coach";
@@ -90,7 +90,7 @@ function ReportQuestion({ question }: { question: Question }) {
 }
 
 /** More questions from the same minute, or what an explanation left out. */
-function Questions({ title, questions, onEdit }: { title: string; questions: Question[]; onEdit: () => void }) {
+function Questions({ title, questions, onEdit }: { title: string; questions: Question[]; onEdit?: () => void }) {
   const { demo } = useClass();
   if (!questions.length) return null;
   return (
@@ -153,10 +153,11 @@ export function OneMoment({ id }: { id: string }) {
     );
   }
 
-  const title = headline(moment);
-  const [first, ...rest] = moment.questions.filter((q) => !q.followUp);
+  const first = firstQuestion(moment);
+  const title = first?.text;
+  const rest = moment.questions.filter((q) => !q.followUp && q !== first);
   const followUps = moment.questions.filter((q) => q.followUp);
-  const mineOf = (followUp: boolean) => moment.questions.find((q) => q.mine && Boolean(q.followUp) === followUp)?.text;
+  const myFollowUp = followUps.find((q) => q.mine)?.text;
   const explained = moment.explanations.length > 0;
   const mine = moment.explanations.filter((e) => e.mine);
   const helped = mine.reduce((n, e) => n + e.helped, 0);
@@ -181,7 +182,7 @@ export function OneMoment({ id }: { id: string }) {
       <Board moment={moment} />
     </div>
   );
-  const also = <Questions title="Also asked here" questions={rest} onEdit={() => setAsking("first")} />;
+  const also = <Questions title="Also asked here" questions={rest} />;
   const quoted = title ? `: “${title}”` : ` at ${clock(moment.at)}`;
 
   return (
@@ -239,8 +240,23 @@ export function OneMoment({ id }: { id: string }) {
       {!explained && also}
 
       {moment.mine && (asking === "first" || !title) && (
+        // Once I start writing, a classmate's question that comes in must not close the form.
+        <div className="mt-6" onFocus={() => setAsking("first")}>
+          <WordsForm
+            momentId={moment.id}
+            before={first?.mine ? first.text : undefined}
+            onDone={() => setAsking(null)}
+            onCancel={title ? () => setAsking(null) : undefined}
+          />
+        </div>
+      )}
+
+      {lost && !explained && first && !first.mine && asking !== "first" && (
         <div className="mt-6">
-          <WordsForm momentId={moment.id} before={mineOf(false)} onDone={() => setAsking(null)} />
+          <button type="button" onClick={() => setAsking("first")} className={plain}>
+            Add what lost you
+          </button>
+          <p className="mt-2 text-ink-soft">Was it something else? Whoever explains sees every question from this minute.</p>
         </div>
       )}
 
@@ -303,20 +319,21 @@ export function OneMoment({ id }: { id: string }) {
             <Link href={`${base}/exam`} className="font-semibold text-ink underline underline-offset-4">
               exam list
             </Link>
-            . {mineOf(true) ? "Your question is back on the list of spots to explain." : "Say what's missing and someone can explain the rest."}
+            . {myFollowUp ? "Your question is back on the list of spots to explain." : "Say what's missing and someone can explain the rest."}
           </p>
           <div className="mt-3">
             {asking === "follow-up" ? (
               <WordsForm
                 momentId={moment.id}
                 followUp
-                before={mineOf(true)}
+                before={myFollowUp}
                 label="What is still unclear?"
                 hint="It goes back on the list of spots to explain."
                 onDone={() => setAsking(null)}
+                onCancel={() => setAsking(null)}
               />
             ) : (
-              !mineOf(true) && (
+              !myFollowUp && (
                 <button type="button" onClick={() => setAsking("follow-up")} className={plain}>
                   Say what&rsquo;s still unclear
                 </button>

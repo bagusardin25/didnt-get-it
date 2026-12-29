@@ -13,17 +13,20 @@ type Props = {
   followUp?: boolean;
   onBoard?: boolean;
   onDone?: () => void;
+  /** Only for a form that someone opened, so it can be closed again. */
+  onCancel?: () => void;
 };
 
 /** Nobody can explain "10:42". A few words tell classmates what to explain. */
 export function WordsForm({
   momentId,
   label = "What lost you?",
-  hint = "A few words, so a classmate knows what to explain.",
+  hint = "A few words, so a classmate knows what to explain. The slide number helps too.",
   before = "",
   followUp,
   onBoard,
   onDone,
+  onCancel,
 }: Props) {
   const { api } = useClass();
   const id = useId();
@@ -49,22 +52,23 @@ export function WordsForm({
 
   return (
     <form onSubmit={save} className={onBoard ? "mt-3" : "rise rounded-xl bg-desk p-4"}>
-      <label htmlFor={id} className={onBoard ? "sr-only" : "text-lg font-bold"}>
+      <label htmlFor={id} className={onBoard ? "leading-snug text-chalk-soft" : "text-lg font-bold"}>
         {label}
       </label>
       {!onBoard && hint && <p className="mt-0.5 text-ink-soft">{hint}</p>}
-      <div className={`flex flex-wrap gap-2 ${onBoard ? "" : "mt-3"}`}>
+      <div className={`flex flex-wrap gap-2 ${onBoard ? "mt-1.5" : "mt-3"}`}>
         <input
           id={id}
           value={words}
           maxLength={90}
           enterKeyHint="done"
           autoComplete="off"
+          autoFocus={Boolean(onCancel)}
           onChange={(e) => {
             setWords(e.target.value);
             setProblem("");
           }}
-          placeholder={onBoard ? "What lost you? (optional)" : followUp ? "But why can't…" : "Why not just print more money?"}
+          placeholder={onBoard ? "Slide 14, last formula" : followUp ? "But why can't…" : "Why not just print more money?"}
           className={`min-h-12 min-w-0 flex-[1_1_12rem] rounded-lg border px-3 text-lg ${
             onBoard
               ? "border-chalk-soft bg-board placeholder:text-chalk-soft"
@@ -80,6 +84,11 @@ export function WordsForm({
         >
           {saving ? "Saving…" : "Save"}
         </button>
+        {onCancel && (
+          <button type="button" onClick={onCancel} className="min-h-12 rounded-lg px-4 font-semibold hover:bg-paper">
+            Not now
+          </button>
+        )}
       </div>
       <p role="alert" className={`mt-1 font-semibold empty:hidden ${onBoard ? "text-marker" : "text-alert"}`}>
         {problem}

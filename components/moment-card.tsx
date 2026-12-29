@@ -40,7 +40,9 @@ export function MomentCard({ moment, showDay }: { moment: Moment; showDay?: bool
   const got = moment.mine && moment.status === "got-it";
   const unsent = moment.id.startsWith("tap-");
   const step = nextStep(moment);
-  const unclear = moment.open && !moment.mine ? stillUnclear(moment) : undefined;
+  const offered = moment.open && !moment.mine;
+  const unclear = offered ? stillUnclear(moment) : undefined;
+  const more = offered && !unclear ? moment.questions.filter((q) => !q.followUp).length - 1 : 0;
 
   const body = (
     <>
@@ -62,6 +64,11 @@ export function MomentCard({ moment, showDay }: { moment: Moment; showDay?: bool
             {headline(moment) ?? (moment.photo ? "See the photo" : "No words yet")}
           </span>
           {unclear && <span className="mt-1 block leading-snug break-words text-ink-soft">Still unclear: {unclear}</span>}
+          {more > 0 && (
+            <span className="mt-1 block leading-snug text-ink-soft">
+              And {more} more {more === 1 ? "question" : "questions"} from this minute
+            </span>
+          )}
         </span>
       </span>
       <span
