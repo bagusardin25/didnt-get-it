@@ -22,13 +22,13 @@ export function JoinForm() {
 
   return (
     <form onSubmit={join} className="w-full max-w-sm">
-      <label htmlFor={id} className="font-bold">
+      <label htmlFor={id} className="font-bold text-chalk">
         Got a class code?
       </label>
-      <p id={`${id}-hint`} className="mt-0.5 text-chalk-soft">
-        7 letters and numbers. The whole link works too.
+      <p id={`${id}-hint`} className="mt-0.5 text-sm text-chalk-soft">
+        7 letters and numbers, or paste the whole link.
       </p>
-      <div className="mt-2 flex gap-2">
+      <div className="mt-2.5 flex gap-2">
         <input
           id={id}
           value={value}
@@ -40,15 +40,18 @@ export function JoinForm() {
           autoComplete="off"
           spellCheck={false}
           enterKeyHint="go"
-          placeholder="k7m2pxa"
+          placeholder="e.g. k7m2pxa"
           aria-describedby={`${id}-hint ${id}-problem`}
-          className="min-h-12 min-w-0 flex-1 rounded-lg border-2 border-chalk-soft bg-board px-3 text-lg tracking-wide placeholder:text-chalk-soft/70"
+          className="min-h-12 min-w-0 flex-1 rounded-xl border border-board-line bg-board-raised/80 px-3.5 text-lg tracking-wide text-chalk transition-colors placeholder:text-chalk-soft/60 focus:border-marker focus:outline-none"
         />
-        <button type="submit" className="min-h-12 rounded-lg border-2 border-chalk-soft px-5 font-bold hover:border-chalk">
+        <button
+          type="submit"
+          className="min-h-12 rounded-xl border border-chalk-soft/60 bg-board-raised/60 px-5 font-bold text-chalk transition-colors hover:border-chalk hover:bg-board-raised"
+        >
           Join
         </button>
       </div>
-      <p id={`${id}-problem`} role="alert" className="mt-1 font-semibold text-marker empty:hidden">
+      <p id={`${id}-problem`} role="alert" className="mt-1.5 text-sm font-semibold text-marker empty:hidden">
         {problem}
       </p>
     </form>
