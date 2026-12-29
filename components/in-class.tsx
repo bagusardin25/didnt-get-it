@@ -8,6 +8,7 @@ import { clock, firstQuestion } from "@/lib/format";
 import { shrinkPhoto } from "@/lib/photo";
 import type { Moment, TapResult } from "@/lib/types";
 import { BoardThumb } from "./board";
+import { BrowserNote } from "./browser-note";
 import { Coach } from "./coach";
 import { useKeepPages } from "./offline";
 import { LoadError, Page } from "./page";
@@ -313,6 +314,7 @@ export function InClass() {
             )
           )}
 
+          {!demo && data && <BrowserNote />}
           {demo && <p className="mt-6 text-sm text-chalk-soft">Demo class. Your classmates here are simulated.</p>}
           {!demo && people === 1 && (
             <section className="mt-7 border-t border-board-line pt-5">

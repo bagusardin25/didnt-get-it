@@ -3,6 +3,7 @@
 import { Check, Copy, MessageCircle, Send } from "lucide-react";
 import { useState } from "react";
 import { useClass } from "@/lib/class";
+import { useCopy } from "@/lib/copy";
 
 type Props = {
   /** What the message says. The link goes on its own line. */
@@ -17,7 +18,7 @@ type Props = {
 export function Share({ text, path, label, strong }: Props) {
   const { demo } = useClass();
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, copy] = useCopy();
 
   const message = () => `${demo ? "Demo: " : ""}${text}\n${window.location.origin}${path}`;
 
@@ -32,16 +33,6 @@ export function Share({ text, path, label, strong }: Props) {
     } catch (error) {
       // Closing the share sheet is a choice, not a failure.
       if (!(error instanceof DOMException && error.name === "AbortError")) setOpen(true);
-    }
-  }
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(message());
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      // The message is on screen, so it can still be copied by hand.
     }
   }
 
@@ -63,7 +54,8 @@ export function Share({ text, path, label, strong }: Props) {
         <div className="rise mt-3 rounded-xl bg-desk p-4">
           <p className="leading-snug break-words whitespace-pre-line select-all">{message()}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={copy} className={`${button} bg-ink text-paper`}>
+            {/* The message is on screen, so it can also be copied by hand. */}
+            <button type="button" onClick={() => void copy(message())} className={`${button} bg-ink text-paper`}>
               {copied ? <Check aria-hidden className="size-5" /> : <Copy aria-hidden className="size-5" />}
               {copied ? "Copied" : "Copy message"}
             </button>

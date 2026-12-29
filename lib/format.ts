@@ -1,4 +1,4 @@
-import type { ClockMinutes, Moment, Question } from "./types";
+import type { ClockMinutes, Moment, Question } from "./types.ts";
 
 export function clock(minutes: ClockMinutes): string {
   const whole = Math.floor(minutes);

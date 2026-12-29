@@ -1,11 +1,47 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Copy } from "lucide-react";
 import Link from "next/link";
-import { useClass, useQuery } from "@/lib/class";
+import { useState } from "react";
+import { useClass, useClassName, useQuery } from "@/lib/class";
+import { useCopy } from "@/lib/copy";
+import { studyList } from "@/lib/study-list";
+import type { DayView } from "@/lib/types";
 import { Coach } from "./coach";
 import { MomentCard, MomentRow } from "./moment-card";
 import { LoadError, Loading, Page } from "./page";
+
+/** Studying often happens in someone's own notes, so the list can go there. */
+function CopyList({ lost }: { lost: DayView[] }) {
+  const { base } = useClass();
+  const name = useClassName();
+  const [copied, copy] = useCopy();
+  const [byHand, setByHand] = useState("");
+
+  async function run() {
+    const text = studyList(name, lost, (id) => `${window.location.origin}${base}/m/${id}`);
+    setByHand((await copy(text)) ? "" : text);
+  }
+
+  return (
+    <div className="mt-5 max-w-xl">
+      <button
+        type="button"
+        onClick={() => void run()}
+        className="flex min-h-12 items-center gap-2 rounded-lg border-2 border-line px-4 font-bold hover:border-ink"
+      >
+        {copied ? <Check aria-hidden className="size-5" /> : <Copy aria-hidden className="size-5" />}
+        <span role="status">{copied ? "Copied, paste it in your notes" : "Copy study list"}</span>
+      </button>
+      {byHand && (
+        <div className="rise mt-3 rounded-xl bg-desk p-4">
+          <p className="font-semibold">This browser doesn&rsquo;t allow copying. Select the text instead.</p>
+          <p className="mt-2 leading-snug break-words whitespace-pre-wrap select-all">{byHand}</p>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function ExamList() {
   const { base, demo } = useClass();
@@ -43,8 +79,18 @@ export function ExamList() {
           ? `You marked ${total === 1 ? "this" : "these"} and don't get ${total === 1 ? "it" : "them"} yet.${done.length ? ` ${done.length} of ${total} done.` : ""}`
           : total > 0
             ? "You get everything you marked. New marks from class show up here."
-            : "Tap “I'm lost” in class, or pick something below you didn't get either."}
+            : `Tap “I'm lost” in class${hardest.length ? ", or pick something below you didn't get either" : ""}.`}
       </p>
+      {left > 0 && <CopyList lost={lost} />}
+      {!demo && total === 0 && (
+        <p className="mt-5 max-w-xl border-l-[7px] border-marker py-1 pl-4 text-lg leading-snug">
+          <strong>Marked something before?</strong>{" "}
+          <span className="text-ink-soft">
+            Your list stays in the browser you tapped in. If that was inside WhatsApp or another app, open the class link
+            there again.
+          </span>
+        </p>
+      )}
 
       <div className={left > 0 && hardest.length > 0 ? "lg:grid lg:grid-cols-2 lg:gap-12" : "lg:max-w-xl"}>
         {left > 0 && (
@@ -87,6 +133,10 @@ export function ExamList() {
             ))}
           </ul>
         </details>
+      )}
+
+      {!demo && total > 0 && (
+        <p className="mt-9 text-ink-soft">This list stays in this browser only. Use the same one until the exam.</p>
       )}
 
       {!demo && total === 0 && hardest.length === 0 && (
