@@ -15,6 +15,7 @@ import { Notify } from "./notify";
 import { LoadError, Loading, Page } from "./page";
 import { Share } from "./share";
 import { Tally } from "./tally";
+import { Enlarge } from "./viewer";
 import { WordsForm } from "./words-form";
 
 const small = "flex min-h-11 items-center gap-1.5 rounded px-2 text-sm font-semibold text-ink-soft hover:text-ink";
@@ -27,7 +28,11 @@ function ExplanationItem({ item, onGot }: { item: Explanation; onGot?: () => voi
   return (
     <li className="rounded-xl bg-desk p-5">
       {item.text && <p className="text-xl leading-relaxed break-words whitespace-pre-line">{item.text}</p>}
-      {item.photo && <img src={item.photo} alt="Photo with this explanation" className="mt-3 max-h-96 rounded-md" />}
+      {item.photo && (
+        <Enlarge pictures={[{ src: item.photo, alt: "Photo with this explanation" }]} className="mt-3 w-fit rounded-md">
+          <img src={item.photo} alt="Photo with this explanation" className="max-h-96" />
+        </Enlarge>
+      )}
       {item.voice && <audio controls src={item.voice} className="mt-3 w-full" />}
       <div className="mt-3 flex min-h-11 items-center justify-between gap-x-3 text-ink-soft">
         <p>
@@ -177,11 +182,6 @@ export function OneMoment({ id }: { id: string }) {
   const choose = (status: Status, helpedBy?: string) =>
     attempt(() => api.setStatus(moment.id, status, helpedBy), "Not saved. Check your connection and try again.");
 
-  const board = (moment.photo || moment.board) && (
-    <div className="mt-8">
-      <Board moment={moment} />
-    </div>
-  );
   const also = <Questions title="Also asked here" questions={rest} />;
   const quoted = title ? `: “${title}”` : ` at ${clock(moment.at)}`;
 
@@ -260,11 +260,11 @@ export function OneMoment({ id }: { id: string }) {
         </div>
       )}
 
-      {/* Once there is an explanation, it matters more than the board. */}
-      {!explained && board}
+      {/* People read the explanation with the board next to it. */}
+      <Board moment={moment} small={explained} />
 
       {explained && (
-        <section className="mt-8">
+        <section className="mt-6">
           <h2 className="text-xl font-bold">
             {moment.explanations.length === 1 ? "The explanation" : `${moment.explanations.length} explanations`}
           </h2>
@@ -400,8 +400,6 @@ export function OneMoment({ id }: { id: string }) {
           {mine.length ? "Explain it another way" : "Explain it in your own words"}
         </button>
       )}
-
-      {explained && board}
 
       {explained && !lost && (
         <div className="mt-8">

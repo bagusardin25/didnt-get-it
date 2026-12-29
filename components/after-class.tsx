@@ -13,7 +13,7 @@ import { Share } from "./share";
 
 const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
 const spots = (n: number) => (n === 1 ? "1 spot" : `${n} spots`);
-const canExplain = (m: Moment) => m.questions.length > 0 || Boolean(m.photo);
+const canExplain = (m: Moment) => m.questions.length > 0 || m.photos.length > 0;
 
 /** Every lecture stays open, because the best explanation can come a week later. */
 function Days({ days, shown, onPick }: { days: DayLink[]; shown: string; onPick: (day: string) => void }) {

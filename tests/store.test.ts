@@ -181,6 +181,28 @@ test("what is still unclear keeps the first question and opens the spot again", 
   assert.equal((await store.getMoment(db, momentId, helper)).questions.length, 1);
 });
 
+test("everyone's photo of the board is kept, and mine comes first", async () => {
+  const code = await newClass();
+  const [first, me, other] = [phone(), phone(), phone()];
+  const shoot = async (device: string, time: string, base64: string, id = randomUUID()) => {
+    const photo = { mime: "image/png", base64 };
+    return { id, ...(await store.tap(db, code, device, { id, at: at(time), day: DAY, photo }, NOW)) };
+  };
+  const pictures = async (device: string) => {
+    const { photos, myPhoto } = await store.getMoment(db, momentId, device);
+    const show = async (id: string) => (await store.getMedia(db, id)).base64;
+    return [await Promise.all(photos.map(show)), myPhoto && (await show(myPhoto))];
+  };
+  const { momentId } = await shoot(first, "10:42:00", "AAAA");
+  const mine = await shoot(me, "10:42:20", "BBBB");
+  assert.deepEqual(await pictures(me), [["BBBB", "AAAA"], "BBBB"]);
+  assert.deepEqual(await pictures(other), [["AAAA", "BBBB"], undefined]);
+  await shoot(me, "10:42:20", "CCCC", mine.id);
+  assert.deepEqual(await pictures(me), [["CCCC", "AAAA"], "CCCC"], "a new photo replaces my old one");
+  await Promise.all(Array.from({ length: 10 }, () => shoot(phone(), "10:42:30", "DDDD")));
+  assert.equal((await store.getMoment(db, momentId, me)).photos.length, 8);
+});
+
 test("two reports hide a rude question", async () => {
   const code = await newClass();
   const [author, one, two, third] = [phone(), phone(), phone(), phone()];

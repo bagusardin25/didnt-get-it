@@ -23,7 +23,8 @@ function crowdLine(moment: Moment, fresh: boolean) {
   if (moment.pending) return fresh ? "Saving…" : "No signal. Safe on this phone, sends by itself.";
   const others = moment.count - 1;
   if (others === 0) return "Only you so far";
-  return `${others} other ${others === 1 ? "person" : "people"} got lost here too`;
+  const photo = !moment.myPhoto && moment.photos.length > 0 ? ". Someone already took a photo." : "";
+  return `${others} other ${others === 1 ? "person" : "people"} got lost here too${photo}`;
 }
 
 function SavedCard({
@@ -65,7 +66,7 @@ function SavedCard({
 
   const said = firstQuestion(moment);
   const sending = photo?.step === "sending";
-  const picture = sending ? photo.preview : moment.photo;
+  const picture = sending ? photo.preview : moment.myPhoto;
 
   return (
     <li className={`rounded-xl bg-board-raised p-3 ${newest ? "rise ring-2 ring-marker" : ""}`}>
@@ -80,7 +81,7 @@ function SavedCard({
           }`}
         >
           {picture ? (
-            <BoardThumb moment={{ photo: picture }} />
+            <BoardThumb moment={{ photos: [picture], at: moment.at }} />
           ) : (
             <span className="flex flex-col items-center gap-1">
               <Camera aria-hidden className="size-6" />

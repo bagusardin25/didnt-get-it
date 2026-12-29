@@ -31,7 +31,7 @@ function nextStep(moment: Moment): Step {
   if (helped > 0) return { text: `${people(helped)} got it because of you` };
   if (mine.length) return { text: "You explained this" };
   if (explained) return { text: "See the explanation" };
-  if (!moment.questions.length && !moment.photo) return { text: "Nobody said why yet", still: true };
+  if (!moment.questions.length && !moment.photos.length) return { text: "Nobody said why yet", still: true };
   return { text: "I can explain this", look: "give" };
 }
 
@@ -47,7 +47,7 @@ export function MomentCard({ moment, showDay }: { moment: Moment; showDay?: bool
   const body = (
     <>
       <span className="flex gap-4">
-        {(moment.photo || moment.board) && (
+        {(moment.photos.length > 0 || moment.board) && (
           <span className="block size-20 shrink-0 overflow-hidden rounded-lg bg-desk">
             <BoardThumb moment={moment} />
           </span>
@@ -61,7 +61,7 @@ export function MomentCard({ moment, showDay }: { moment: Moment; showDay?: bool
             {moment.fresh && <span className="shrink-0 rounded bg-ink px-2 py-0.5 text-sm font-bold text-paper">New</span>}
           </span>
           <span className={`mt-0.5 block text-xl leading-snug font-bold break-words ${got ? "text-ink-soft" : ""}`}>
-            {headline(moment) ?? (moment.photo ? "See the photo" : "No words yet")}
+            {headline(moment) ?? (moment.photos.length ? "See the photo" : "No words yet")}
           </span>
           {unclear && <span className="mt-1 block leading-snug break-words text-ink-soft">Still unclear: {unclear}</span>}
           {more > 0 && (
@@ -105,7 +105,7 @@ export function MomentRow({ moment, showDay }: { moment: Moment; showDay?: boole
       <Link href={`${base}/m/${moment.id}`} className="group flex min-h-16 items-center gap-3 py-3">
         <span className="min-w-0 flex-1">
           <span className="block leading-snug font-semibold break-words underline-offset-4 group-hover:underline">
-            {headline(moment) ?? (moment.photo ? "See the photo" : `Lost at ${clock(moment.at)}`)}
+            {headline(moment) ?? (moment.photos.length ? "See the photo" : `Lost at ${clock(moment.at)}`)}
           </span>
           <span className="mt-0.5 block text-sm text-ink-soft">
             {showDay && moment.when ? `${moment.when}, ` : ""}

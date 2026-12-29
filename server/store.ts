@@ -9,6 +9,8 @@ export const HIDE_AFTER_REPORTS = 2;
 const CODE_LETTERS = "23456789abcdefghjkmnpqrstuvwxyz";
 const MAX_TAPS_PER_DAY = 100;
 const MAX_EXPLANATION = 600;
+/** Enough to find a sharp one, without sending a whole lecture hall's photos. */
+const MAX_PHOTOS = 8;
 /** Spots that still need an explanation stay on offer this long, counted from the last lecture so holidays don't matter. */
 const WAITING_DAYS = 21;
 /** A whole campus can share one address, so this is generous for people and small for scripts. */
@@ -66,7 +68,9 @@ export interface MomentView {
   open: boolean;
   /** Something here changed for me since I last looked. */
   fresh: boolean;
-  photo?: string;
+  /** The board, mine first and then the earliest. */
+  photos: string[];
+  myPhoto?: string;
   /** Your own tap ids, so your phone can match what it sent. */
   taps: string[];
   explanations: ExplanationView[];
@@ -255,7 +259,8 @@ type MomentRow = {
   status: "lost" | "got-it" | null;
   helped: string | null;
   seen_at: Date | string | null;
-  photo: string | null;
+  photos: string[] | null;
+  my_photo: string | null;
   taps: string[] | null;
 };
 
@@ -305,7 +310,9 @@ async function views(db: Db, device: string, where: string, params: unknown[]): 
     `select m.id, m.day::text as day, m.at, me.status, me.helped, me.seen_at,
        (select count(*)::int from members x where x.moment_id = m.id) as count,
        (select count(*)::int from members x where x.moment_id = m.id and x.status = 'got-it') as got,
-       (select t.photo from taps t where t.moment_id = m.id and t.photo is not null order by t.at limit 1) as photo,
+       (select (array_agg(t.photo order by t.device = $1 desc, case when t.device = $1 then t.at end desc, t.at))[1:${MAX_PHOTOS}]
+         from taps t where t.moment_id = m.id and t.photo is not null) as photos,
+       (select t.photo from taps t where t.moment_id = m.id and t.device = $1 and t.photo is not null order by t.at desc limit 1) as my_photo,
        (select array_agg(t.id order by t.at) from taps t where t.moment_id = m.id and t.device = $1) as taps
      from moments m left join members me on me.moment_id = m.id and me.device = $1
      where ${HAS_PEOPLE} and (${where}) order by m.day desc, m.at`,
@@ -345,7 +352,8 @@ async function views(db: Db, device: string, where: string, params: unknown[]): 
       questions: asked.map((q) => ({ id: q.id, text: q.body, mine: q.mine, followUp: q.follow_up })),
       open: !here.length || newest(asked.filter((q) => q.follow_up)) > newest(here),
       fresh: news,
-      photo: r.photo ?? undefined,
+      photos: r.photos ?? [],
+      myPhoto: r.my_photo ?? undefined,
       taps: r.taps ?? [],
       explanations: here.map((e) => ({
         id: e.id,

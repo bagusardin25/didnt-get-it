@@ -51,7 +51,9 @@ export interface Moment {
   /** Oldest first. The first one that isn't a follow-up is the headline. */
   questions: Question[];
   board?: "island" | "fuel" | "debt" | "shortage" | "floor";
-  photo?: string;
+  /** The board as people photographed it, mine first and then the earliest. */
+  photos: string[];
+  myPhoto?: string;
   /** Ids of your own taps here. */
   taps: string[];
   /** Nobody has explained it, or someone asked again since. */

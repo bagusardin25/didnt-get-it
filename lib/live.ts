@@ -21,10 +21,11 @@ export class HttpError extends Error {
   }
 }
 
-type WireMoment = Omit<Moment, "at" | "when" | "photo" | "explanations" | "pending" | "board"> & {
+type WireMoment = Omit<Moment, "at" | "when" | "photos" | "explanations" | "pending" | "board"> & {
   day: string;
   at: string;
-  photo?: string;
+  /** Missing in lists that a phone saved before there could be several. */
+  photos?: string[];
   explanations: Moment["explanations"];
 };
 type WireDay = { course: SavedClass; people?: number; day?: string; moments: WireMoment[] };
@@ -190,6 +191,8 @@ function lecturesOf(name: string, day: string, moments: Moment[]): DayView[] {
   });
 }
 
+const media = (id: string) => `/api/media/${id}`;
+
 const fromWire = (m: WireMoment): Moment => ({
   id: m.id,
   at: minutesOf(new Date(m.at)),
@@ -201,12 +204,13 @@ const fromWire = (m: WireMoment): Moment => ({
   questions: m.questions ?? [],
   open: m.open ?? m.explanations.length === 0,
   fresh: m.fresh,
-  photo: m.photo && `/api/media/${m.photo}`,
+  photos: (m.photos ?? []).map(media),
+  myPhoto: m.myPhoto && media(m.myPhoto),
   taps: m.taps,
   explanations: m.explanations.map((e) => ({
     ...e,
-    photo: e.photo && `/api/media/${e.photo}`,
-    voice: e.voice && `/api/media/${e.voice}`,
+    photo: e.photo && media(e.photo),
+    voice: e.voice && media(e.voice),
   })),
 });
 
@@ -223,7 +227,10 @@ export function withPending(moments: Moment[], pending: { id: string; at: ClockM
       near.mine = true;
       near.status = "lost";
       near.taps = [...near.taps, tap.id];
-      near.photo ??= tap.photo;
+      if (tap.photo) {
+        near.photos = [tap.photo, ...near.photos];
+        near.myPhoto = tap.photo;
+      }
       near.pending = true;
     } else {
       result.push({
@@ -235,7 +242,8 @@ export function withPending(moments: Moment[], pending: { id: string; at: ClockM
         status: "lost",
         questions: [],
         open: true,
-        photo: tap.photo,
+        photos: tap.photo ? [tap.photo] : [],
+        myPhoto: tap.photo,
         taps: [tap.id],
         pending: true,
         explanations: [],

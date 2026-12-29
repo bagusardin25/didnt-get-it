@@ -3,7 +3,7 @@ import type { ClassApi, ClockMinutes, DayView, Explanation, Lecture, Moment, Que
 
 /** Taps within this many minutes of a moment join it. */
 const JOIN_WINDOW = 1.5;
-const STORAGE_KEY = "didnt-get-it:demo:v5";
+const STORAGE_KEY = "didnt-get-it:demo:v6";
 
 const at = (h: number, m: number): ClockMinutes => h * 60 + m;
 
@@ -55,6 +55,7 @@ const SEED: DemoMoment[] = [
     taps: [],
     questions: [asked("q-1", "Why did everything get expensive at the same time?")],
     board: "fuel",
+    photos: [],
     explanations: [
       simulated(
         "e-1",
@@ -77,6 +78,7 @@ const SEED: DemoMoment[] = [
       asked("q-3", "Where does new money even come from?"),
     ],
     board: "island",
+    photos: [],
     explanations: [
       simulated(
         "e-2",
@@ -96,6 +98,7 @@ const SEED: DemoMoment[] = [
     taps: [],
     questions: [asked("q-4", "Isn't a deficit the same thing as debt?")],
     board: "debt",
+    photos: [],
     explanations: [],
   },
   {
@@ -109,6 +112,7 @@ const SEED: DemoMoment[] = [
     taps: ["seed-w7"],
     questions: [asked("q-5", "Why does a shortage push the price up?")],
     board: "shortage",
+    photos: [],
     explanations: [
       simulated(
         "e-3",
@@ -128,6 +132,7 @@ const SEED: DemoMoment[] = [
     taps: [],
     questions: [asked("q-6", "Why does a price floor below the market price do nothing?")],
     board: "floor",
+    photos: [],
     explanations: [],
   },
 ];
@@ -305,6 +310,7 @@ export const mockApi: ClassApi = {
         status: "lost",
         taps: [tapId],
         questions: [],
+        photos: [],
         explanations: [],
       };
       write({ ...s, moments: [...s.moments, moment] });
@@ -314,7 +320,10 @@ export const mockApi: ClassApi = {
 
   async addPhoto(moment, photo) {
     await wait(500);
-    patch((m) => m.id === moment.id, () => ({ photo }));
+    patch(
+      (m) => m.id === moment.id,
+      (m) => ({ photos: [photo, ...m.photos.filter((p) => p !== m.myPhoto)], myPhoto: photo }),
+    );
   },
 
   async join(momentId) {
@@ -338,7 +347,8 @@ export const mockApi: ClassApi = {
                   got: m.status === "got-it" ? m.got - 1 : m.got,
                   status: "lost",
                   taps: [],
-                  photo: undefined,
+                  photos: m.photos.filter((p) => p !== m.myPhoto),
+                  myPhoto: undefined,
                   questions: m.questions.filter((q) => !q.mine),
                   explanations: m.explanations.map((e) =>
                     e.helpedMe ? { ...e, helpedMe: false, helped: e.helped - 1 } : e,
