@@ -147,7 +147,7 @@ export function OneMoment({ id }: { id: string }) {
   const { data: moment, problem, reload } = useQuery((a) => a.getMoment(id), id);
   const [writing, setWriting] = useState(false);
   const [asking, setAsking] = useState<"first" | "follow-up" | null>(null);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState(0);
   const [failed, setFailed] = useState("");
   const result = useRef<HTMLParagraphElement>(null);
 
@@ -399,7 +399,7 @@ export function OneMoment({ id }: { id: string }) {
             waiting={waiting}
             onCancel={() => setWriting(false)}
             onSent={() => {
-              setSent(true);
+              setSent((n) => n + 1);
               setWriting(false);
             }}
           />

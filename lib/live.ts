@@ -1,6 +1,7 @@
 "use client";
 
 import { newId } from "./id";
+import { Listeners } from "./listeners";
 import { Outbox, type QueuedTap } from "./outbox";
 import { splitLectures } from "./sessions";
 import { clock } from "./format";
@@ -256,8 +257,8 @@ export function withPending(moments: Moment[], pending: { id: string; at: ClockM
 /* ---------- One class ---------- */
 
 function createLiveApi(code: string): ClassApi {
-  const listeners = new Set<() => void>();
-  const changed = () => listeners.forEach((l) => l());
+  const listeners = new Listeners();
+  const changed = () => listeners.tell();
   let timer: ReturnType<typeof setInterval> | undefined;
   let outbox: Outbox | undefined;
 
@@ -318,7 +319,7 @@ function createLiveApi(code: string): ClassApi {
     if (localStorage.getItem(entered)) return;
     await call("POST", `/classes/${code}/enter`);
     writeJson(entered, 1);
-    changed();
+    void changed();
   }
 
   const view = (data: WireDay, day: string): DayView => {
@@ -333,7 +334,7 @@ function createLiveApi(code: string): ClassApi {
     if (document.visibilityState !== "visible") return;
     void box().flush();
     void enter().catch(() => {});
-    changed();
+    void changed();
   };
 
   return {
@@ -392,16 +393,16 @@ function createLiveApi(code: string): ClassApi {
       }
       const when = dateAt(moment.at);
       await call("POST", `/classes/${code}/taps`, { id: tapId, at: when.toISOString(), day: dayOf(when), photo });
-      changed();
+      await changed();
     },
     async join(momentId) {
       await call("POST", `/moments/${momentId}/join`);
-      changed();
+      await changed();
     },
     async undo(moment) {
       box().remove(moment.taps);
       if (!moment.id.startsWith("tap-")) await call("DELETE", `/moments/${moment.id}`);
-      changed();
+      await changed();
     },
     async getMoment(id) {
       try {
@@ -415,19 +416,19 @@ function createLiveApi(code: string): ClassApi {
     },
     async ask(momentId, words, followUp) {
       await call("PUT", `/moments/${momentId}/words`, { words, followUp });
-      changed();
+      await changed();
     },
     async explain(momentId, input: NewExplanation) {
       await call("POST", `/moments/${momentId}/explanations`, { id: newId(), ...input });
-      changed();
+      await changed();
     },
     async removeExplanation(explanationId) {
       await call("DELETE", `/explanations/${explanationId}`);
-      changed();
+      await changed();
     },
     async setStatus(momentId, status: Status, helpedBy) {
       await call("PUT", `/moments/${momentId}/status`, { status, helpedBy });
-      changed();
+      await changed();
     },
     async seen(momentId) {
       await call("POST", `/moments/${momentId}/seen`);
@@ -435,11 +436,11 @@ function createLiveApi(code: string): ClassApi {
     },
     async reportQuestion(questionId) {
       await call("POST", `/questions/${questionId}/report`);
-      changed();
+      await changed();
     },
     async report(explanationId) {
       await call("POST", `/explanations/${explanationId}/report`);
-      changed();
+      await changed();
     },
     subscribe(listener) {
       listeners.add(listener);
