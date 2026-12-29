@@ -23,6 +23,7 @@
 html {
   background: var(--color-desk);
   color: var(--color-ink);
+  scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -157,6 +158,9 @@ html[data-returning] .newcomer {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   *,
   *::before,
   *::after {

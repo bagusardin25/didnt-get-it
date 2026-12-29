@@ -51,8 +51,8 @@ export function WordsForm({
   }
 
   return (
-    <form onSubmit={save} className={onBoard ? "mt-3" : "rise rounded-xl bg-desk p-4"}>
-      <label htmlFor={id} className={onBoard ? "leading-snug text-chalk-soft" : "text-lg font-bold"}>
+    <form onSubmit={save} className={onBoard ? "mt-3" : "rise rounded-2xl border border-line/80 bg-desk/80 p-4"}>
+      <label htmlFor={id} className={onBoard ? "text-sm leading-snug text-chalk-soft" : "text-lg font-bold"}>
         {label}
       </label>
       {!onBoard && hint && <p className="mt-0.5 text-ink-soft">{hint}</p>}
@@ -69,23 +69,29 @@ export function WordsForm({
             setProblem("");
           }}
           placeholder={onBoard ? "Slide 14, last formula" : followUp ? "But why can't…" : "Why not just print more money?"}
-          className={`min-h-12 min-w-0 flex-[1_1_12rem] rounded-lg border px-3 text-lg ${
+          className={`min-h-12 min-w-0 flex-[1_1_12rem] rounded-xl border px-3.5 text-lg transition-colors focus:outline-none ${
             onBoard
-              ? "border-chalk-soft bg-board placeholder:text-chalk-soft"
-              : "border-ink-soft bg-paper placeholder:text-ink-soft"
+              ? "border-board-line bg-board text-chalk placeholder:text-chalk-soft/65 focus:border-marker"
+              : "border-line bg-paper text-ink placeholder:text-ink-soft/70 focus:border-ink"
           }`}
         />
         <button
           type="submit"
           disabled={saving}
-          className={`min-h-12 rounded-lg px-5 font-bold disabled:opacity-60 ${
-            onBoard ? "border-2 border-chalk-soft hover:border-chalk" : "bg-ink text-paper"
+          className={`min-h-12 rounded-xl px-5 font-bold transition-colors disabled:opacity-60 ${
+            onBoard
+              ? "border border-chalk-soft/70 bg-board/60 text-chalk hover:border-chalk hover:bg-board"
+              : "bg-ink text-paper hover:bg-board-raised"
           }`}
         >
           {saving ? "Saving…" : "Save"}
         </button>
         {onCancel && (
-          <button type="button" onClick={onCancel} className="min-h-12 rounded-lg px-4 font-semibold hover:bg-paper">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="min-h-12 rounded-xl px-4 font-semibold transition-colors hover:bg-paper"
+          >
             Not now
           </button>
         )}

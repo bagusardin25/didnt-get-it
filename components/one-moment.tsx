@@ -16,11 +16,12 @@ import { LoadError, Loading, Page } from "./page";
 import { Share } from "./share";
 import { Tally } from "./tally";
 import { Enlarge } from "./viewer";
+import { VoicePlayer } from "./voice-player";
 import { WordsForm } from "./words-form";
 
-const small = "flex min-h-11 items-center gap-1.5 rounded px-2 text-sm font-semibold text-ink-soft hover:text-ink";
-const plain = "min-h-14 w-full rounded-lg border-2 border-line px-5 text-lg font-bold hover:border-ink";
-const strong = "min-h-14 w-full rounded-lg bg-marker px-5 text-lg font-bold hover:brightness-95";
+const small = "flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-ink-soft transition-colors hover:bg-paper/70 hover:text-ink";
+const plain = "min-h-14 w-full rounded-xl border border-line bg-paper px-5 text-lg font-bold transition-colors hover:border-ink/50 hover:bg-desk/50";
+const strong = "min-h-14 w-full rounded-xl bg-marker px-5 text-lg font-bold text-ink shadow-[0_6px_18px_-8px_rgba(22,33,28,0.22)] transition-all hover:brightness-95 active:scale-[0.99]";
 
 type SureProps = {
   children: React.ReactNode;
@@ -55,14 +56,14 @@ function Sure({ children, name, yes, onYes }: SureProps) {
 function ExplanationItem({ item, onGot }: { item: Explanation; onGot?: () => void }) {
   const { api } = useClass();
   return (
-    <li className="rounded-xl bg-desk p-5">
+    <li className="rounded-2xl border border-line/80 bg-desk/75 p-5 shadow-[0_2px_8px_-4px_rgba(22,33,28,0.05)]">
       {item.text && <p className="text-xl leading-relaxed break-words whitespace-pre-line">{item.text}</p>}
       {item.photo && (
-        <Enlarge pictures={[{ src: item.photo, alt: "Photo with this explanation" }]} className="mt-3 w-fit rounded-md">
+        <Enlarge pictures={[{ src: item.photo, alt: "Photo with this explanation" }]} className="mt-3 w-fit rounded-lg">
           <img src={item.photo} alt="Photo with this explanation" className="max-h-96" />
         </Enlarge>
       )}
-      {item.voice && <audio controls src={item.voice} className="mt-3 w-full" />}
+      {item.voice && <VoicePlayer src={item.voice} durationHint={item.voiceSeconds} className="mt-3" />}
       <div className="mt-3 flex min-h-11 items-center justify-between gap-x-3 text-ink-soft">
         <p>
           <span className="block">{item.mine ? "From you" : item.simulated ? "From a classmate (simulated)" : "From a classmate"}</span>
@@ -215,7 +216,7 @@ export function OneMoment({ id }: { id: string }) {
         {first && !first.mine && !demo && <ReportQuestion question={first} />}
       </div>
       <h1 className="text-[clamp(1.75rem,7.4vw,2.6rem)] leading-[1.12] font-extrabold tracking-[-0.025em] break-words">
-        {title ? <span className={lost ? "marked" : ""}>{title}</span> : `What happened at ${clock(moment.at)}?`}
+        {title ? <span className={lost && !explained ? "marked" : ""}>{title}</span> : `What happened at ${clock(moment.at)}?`}
       </h1>
 
       <div className="mt-5">

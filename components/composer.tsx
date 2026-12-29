@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useClass } from "@/lib/class";
 import { people } from "@/lib/format";
 import { shrinkPhoto } from "@/lib/photo";
+import { VoicePlayer } from "./voice-player";
 
 const MAX_SECONDS = 60;
 const MAX_TEXT = 600;
@@ -132,7 +133,7 @@ export function Composer({ momentId, waiting, onSent, onCancel }: Props) {
   const tool = "flex min-h-11 items-center gap-2 rounded px-2 font-semibold hover:bg-paper";
 
   return (
-    <form onSubmit={send} className="rise rounded-xl bg-desk p-4">
+    <form onSubmit={send} className="rise rounded-2xl border border-line/85 bg-desk/80 p-5 shadow-[0_2px_10px_-4px_rgba(22,33,28,0.06)]">
       <label htmlFor="explanation" className="font-bold">
         Explain it like you would to a friend
       </label>
@@ -144,16 +145,16 @@ export function Composer({ momentId, waiting, onSent, onCancel }: Props) {
         onChange={(e) => write(e.target.value)}
         rows={5}
         aria-describedby="explanation-hint"
-        className="mt-2 block w-full resize-y rounded-lg border border-ink-soft bg-paper p-3 text-lg leading-snug"
+        className="mt-2 block w-full resize-y rounded-xl border border-line bg-paper p-3.5 text-lg leading-snug transition-colors focus:border-ink focus:outline-none"
       />
       {!text && (
-        <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Ways to start">
+        <div className="mt-2.5 flex flex-wrap gap-2" role="group" aria-label="Ways to start">
           {(demo ? ["Use a sample answer"] : STARTERS).map((words) => (
             <button
               key={words}
               type="button"
               onClick={() => start(demo ? DEMO_ANSWER : words)}
-              className="min-h-11 rounded-full border border-ink-soft bg-paper px-4 font-semibold hover:border-ink"
+              className="min-h-11 rounded-full border border-line bg-paper px-4 text-sm font-semibold transition-colors hover:border-ink/50 hover:bg-paper"
             >
               {demo ? words : `${words.trim()}…`}
             </button>
@@ -178,12 +179,12 @@ export function Composer({ momentId, waiting, onSent, onCancel }: Props) {
       )}
       {voice && (
         <div className="mt-3 flex items-center gap-2">
-          <audio controls src={voice.url} className="h-11 min-w-0 flex-1" />
+          <VoicePlayer src={voice.url} durationHint={voice.seconds} className="min-w-0 flex-1" />
           <button
             type="button"
             onClick={() => setVoice(undefined)}
             aria-label="Remove recording"
-            className="grid size-11 place-items-center rounded-full hover:bg-paper"
+            className="grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-paper"
           >
             <X aria-hidden className="size-5" />
           </button>

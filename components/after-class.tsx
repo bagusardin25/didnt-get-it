@@ -10,6 +10,7 @@ import { MomentCard, MomentRow } from "./moment-card";
 import { useKeepPages } from "./offline";
 import { LoadError, Loading, Page } from "./page";
 import { Share } from "./share";
+import { LectureTimeline } from "./timeline";
 
 const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
 const spots = (n: number) => (n === 1 ? "1 spot" : `${n} spots`);
@@ -19,15 +20,15 @@ const canExplain = (m: Moment) => m.questions.length > 0 || m.photos.length > 0;
 function Days({ days, shown, onPick }: { days: DayLink[]; shown: string; onPick: (day: string) => void }) {
   if (days.length < 2) return null;
   return (
-    <div role="group" aria-label="Lecture" className="-mx-5 mb-6 flex gap-2 overflow-x-auto px-5 pb-1">
+    <div role="group" aria-label="Lecture" className="-mx-5 mb-6 flex gap-2 overflow-x-auto px-5 pb-1 lg:mx-0 lg:px-0">
       {days.map((d) => (
         <button
           key={d.day}
           type="button"
           aria-pressed={d.day === shown}
           onClick={() => onPick(d.day)}
-          className={`min-h-11 shrink-0 rounded-full border-2 px-4 font-semibold ${
-            d.day === shown ? "border-ink bg-ink text-paper" : "border-line hover:border-ink"
+          className={`min-h-11 shrink-0 rounded-full border px-4 font-semibold transition-colors ${
+            d.day === shown ? "border-ink bg-ink text-paper" : "border-line bg-paper hover:border-ink/50 hover:bg-desk/60"
           }`}
         >
           {d.label}
@@ -117,11 +118,13 @@ function Lists() {
       )}
 
       {helped > 0 && (
-        <p className="mt-5 border-l-[7px] border-marker py-1 pl-4 text-lg leading-snug">
+        <p className="mt-5 rounded-xl border border-line/80 border-l-[6px] border-l-marker bg-desk/60 py-3 pr-4 pl-4 text-lg leading-snug">
           <strong>{people(helped)} got it because of you.</strong>
           <span className="block text-ink-soft">Nobody knows it was you. Thank you anyway.</span>
         </p>
       )}
+
+      <LectureTimeline lecture={lecture} moments={moments} />
 
       <div className={twoColumns ? "lg:grid lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:gap-x-12" : "lg:max-w-xl"}>
         {(mine.length > 0 || earlier.some((l) => l.moments.some((m) => m.mine))) && (
@@ -173,7 +176,7 @@ function Lists() {
       </div>
 
       {all.length > 0 && (
-        <div className="mt-10 max-w-xl">
+        <div className={twoColumns ? "mt-10 lg:max-w-md" : "mt-10 max-w-xl"}>
           <Share
             label="Post this list to the class chat"
             path={days[0]?.day === day ? `${base}/after` : `${base}/after?day=${day}`}
