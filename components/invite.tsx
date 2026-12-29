@@ -2,9 +2,10 @@
 
 import { Check, Copy } from "lucide-react";
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { renderSVG } from "uqr";
 import { useClass, useClassName, useQuery } from "@/lib/class";
+import { useCopy } from "@/lib/copy";
 import { LoadError, Loading, Page } from "./page";
 import { Share } from "./share";
 
@@ -15,23 +16,13 @@ export function Invite() {
   const name = useClassName();
   const origin = useSyncExternalStore(never, () => window.location.origin, () => "");
   const { data, problem, reload } = useQuery((api) => api.today());
-  const [copied, setCopied] = useState(false);
+  const [copied, copy] = useCopy();
 
   if (problem && !data) return <LoadError problem={problem} onRetry={reload} />;
   if (!data || !origin) return <Loading />;
 
   const link = `${origin}${base}`;
   const others = data.people - 1;
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      // The link is on screen, so it can still be copied by hand.
-    }
-  }
 
   return (
     <Page wide>
@@ -82,7 +73,7 @@ export function Invite() {
           </p>
           <button
             type="button"
-            onClick={copy}
+            onClick={() => void copy(link)}
             className="mx-auto mt-2 flex min-h-11 max-w-full items-center justify-center gap-2 rounded px-3 font-semibold underline-offset-4 hover:underline"
           >
             {copied ? <Check aria-hidden className="size-5 shrink-0" /> : <Copy aria-hidden className="size-5 shrink-0" />}

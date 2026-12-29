@@ -30,6 +30,11 @@ body {
   font-family: var(--font-sans), system-ui, sans-serif;
 }
 
+/* The page behind an enlarged photo stays where it was. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
 h1,
 h2,
 h3 {

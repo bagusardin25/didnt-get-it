@@ -4,10 +4,11 @@ import { Camera, Check, EyeOff, LoaderCircle, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useClass, useClock, useQuery } from "@/lib/class";
-import { clock, headline } from "@/lib/format";
+import { clock, firstQuestion } from "@/lib/format";
 import { shrinkPhoto } from "@/lib/photo";
 import type { Moment, TapResult } from "@/lib/types";
 import { BoardThumb } from "./board";
+import { BrowserNote } from "./browser-note";
 import { Coach } from "./coach";
 import { useKeepPages } from "./offline";
 import { LoadError, Page } from "./page";
@@ -23,19 +24,23 @@ function crowdLine(moment: Moment, fresh: boolean) {
   if (moment.pending) return fresh ? "Saving…" : "No signal. Safe on this phone, sends by itself.";
   const others = moment.count - 1;
   if (others === 0) return "Only you so far";
-  return `${others} other ${others === 1 ? "person" : "people"} got lost here too`;
+  const photo = !moment.myPhoto && moment.photos.length > 0 ? ". Someone already took a photo." : "";
+  return `${others} other ${others === 1 ? "person" : "people"} got lost here too${photo}`;
 }
 
 function SavedCard({
   moment,
   fresh,
   newest,
+  asks,
   onUndo,
 }: {
   moment: Moment;
   /** Tapped seconds ago. */
   fresh: boolean;
   newest: boolean;
+  /** Room for a few words, on the last tap only. */
+  asks: boolean;
   onUndo: () => void;
 }) {
   const { api } = useClass();
@@ -60,8 +65,9 @@ function SavedCard({
     }
   }
 
+  const said = firstQuestion(moment);
   const sending = photo?.step === "sending";
-  const picture = sending ? photo.preview : moment.photo;
+  const picture = sending ? photo.preview : moment.myPhoto;
 
   return (
     <li className={`rounded-xl bg-board-raised p-3 ${newest ? "rise ring-2 ring-marker" : ""}`}>
@@ -76,7 +82,7 @@ function SavedCard({
           }`}
         >
           {picture ? (
-            <BoardThumb moment={{ photo: picture }} />
+            <BoardThumb moment={{ photos: [picture], at: moment.at }} />
           ) : (
             <span className="flex flex-col items-center gap-1">
               <Camera aria-hidden className="size-6" />
@@ -109,7 +115,9 @@ function SavedCard({
               </button>
             )}
           </div>
-          {headline(moment) && <p className="leading-snug font-semibold break-words">{headline(moment)}</p>}
+          {said && (
+            <p className="leading-snug font-semibold break-words">{said.mine ? said.text : `A classmate: “${said.text}”`}</p>
+          )}
           <p className="mt-0.5 leading-snug text-chalk-soft">{crowdLine(moment, fresh)}</p>
           <p role="status" className="leading-snug font-semibold text-marker">
             {sending && "Sending your photo…"}
@@ -123,7 +131,13 @@ function SavedCard({
           <Tally key={moment.id} count={moment.count} got={0} onBoard arrive label={`${moment.count} people, one stroke each`} />
         </div>
       )}
-      {newest && !moment.pending && !headline(moment) && <WordsForm momentId={moment.id} onBoard />}
+      {asks && !moment.pending && !said?.mine && (
+        <WordsForm
+          momentId={moment.id}
+          onBoard
+          label={`${said ? "Something else lost you?" : "What lost you?"} The slide number is enough.`}
+        />
+      )}
       <input
         ref={input}
         type="file"
@@ -265,7 +279,14 @@ export function InClass() {
               <h2 className="text-lg font-bold">Saved today</h2>
               <ul className="mt-3 space-y-3">
                 {mine.map((m) => (
-                  <SavedCard key={m.id} moment={m} newest={m === newest} fresh={fresh && m === newest} onUndo={undo} />
+                  <SavedCard
+                    key={m.id}
+                    moment={m}
+                    newest={m === newest}
+                    fresh={fresh && m === newest}
+                    asks={m === (newest ?? mine[0])}
+                    onUndo={undo}
+                  />
                 ))}
               </ul>
               <Link
@@ -293,6 +314,7 @@ export function InClass() {
             )
           )}
 
+          {!demo && data && <BrowserNote />}
           {demo && <p className="mt-6 text-sm text-chalk-soft">Demo class. Your classmates here are simulated.</p>}
           {!demo && people === 1 && (
             <section className="mt-7 border-t border-board-line pt-5">

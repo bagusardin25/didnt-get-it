@@ -5,7 +5,7 @@ import { Check, Flag, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useClass, useClassName, useQuery } from "@/lib/class";
-import { clock, crowd, headline, people, stillLost } from "@/lib/format";
+import { clock, crowd, firstQuestion, people, stillLost } from "@/lib/format";
 import type { Explanation, Moment, Question, Status } from "@/lib/types";
 import { Board } from "./board";
 import { Coach } from "./coach";
@@ -15,19 +15,53 @@ import { Notify } from "./notify";
 import { LoadError, Loading, Page } from "./page";
 import { Share } from "./share";
 import { Tally } from "./tally";
+import { Enlarge } from "./viewer";
 import { WordsForm } from "./words-form";
 
 const small = "flex min-h-11 items-center gap-1.5 rounded px-2 text-sm font-semibold text-ink-soft hover:text-ink";
 const plain = "min-h-14 w-full rounded-lg border-2 border-line px-5 text-lg font-bold hover:border-ink";
 const strong = "min-h-14 w-full rounded-lg bg-marker px-5 text-lg font-bold hover:brightness-95";
 
+type SureProps = {
+  children: React.ReactNode;
+  /** For a button that only shows an icon. */
+  name?: string;
+  yes: string;
+  onYes: () => Promise<void>;
+};
+
+/** Asks once more, because a thumb easily hits the wrong button and neither of these can be taken back. */
+function Sure({ children, name, yes, onYes }: SureProps) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <button type="button" aria-label={name} title={name && "Report"} onClick={() => setAsking(true)} className={`${small} shrink-0`}>
+        {children}
+      </button>
+    );
+  }
+  return (
+    <span className="rise flex flex-wrap items-center justify-end">
+      <button type="button" onClick={() => void onYes().catch(() => setAsking(false))} className={`${small} text-alert!`}>
+        {yes}
+      </button>
+      <button type="button" autoFocus onClick={() => setAsking(false)} className={small}>
+        Keep it
+      </button>
+    </span>
+  );
+}
+
 function ExplanationItem({ item, onGot }: { item: Explanation; onGot?: () => void }) {
   const { api } = useClass();
-  const [removing, setRemoving] = useState(false);
   return (
     <li className="rounded-xl bg-desk p-5">
       {item.text && <p className="text-xl leading-relaxed break-words whitespace-pre-line">{item.text}</p>}
-      {item.photo && <img src={item.photo} alt="Photo with this explanation" className="mt-3 max-h-96 rounded-md" />}
+      {item.photo && (
+        <Enlarge pictures={[{ src: item.photo, alt: "Photo with this explanation" }]} className="mt-3 w-fit rounded-md">
+          <img src={item.photo} alt="Photo with this explanation" className="max-h-96" />
+        </Enlarge>
+      )}
       {item.voice && <audio controls src={item.voice} className="mt-3 w-full" />}
       <div className="mt-3 flex min-h-11 items-center justify-between gap-x-3 text-ink-soft">
         <p>
@@ -35,27 +69,16 @@ function ExplanationItem({ item, onGot }: { item: Explanation; onGot?: () => voi
           {item.helped > 0 && <strong className="block font-bold text-ink">Helped {people(item.helped)}</strong>}
         </p>
         {item.mine ? (
-          removing ? (
-            <span className="flex flex-wrap items-center justify-end">
-              <button type="button" onClick={() => void api.removeExplanation(item.id).catch(() => {})} className={`${small} text-alert`}>
-                Delete for everyone
-              </button>
-              <button type="button" onClick={() => setRemoving(false)} className={small}>
-                Keep it
-              </button>
-            </span>
-          ) : (
-            <button type="button" onClick={() => setRemoving(true)} className={small}>
-              <Trash2 aria-hidden className="size-4" />
-              Delete
-            </button>
-          )
+          <Sure yes="Delete for everyone" onYes={() => api.removeExplanation(item.id)}>
+            <Trash2 aria-hidden className="size-4" />
+            Delete
+          </Sure>
         ) : (
           !item.simulated && (
-            <button type="button" onClick={() => void api.report(item.id).catch(() => {})} className={small}>
+            <Sure yes="Report and hide" onYes={() => api.report(item.id)}>
               <Flag aria-hidden className="size-4" />
               Report
-            </button>
+            </Sure>
           )
         )}
       </div>
@@ -77,20 +100,14 @@ function ExplanationItem({ item, onGot }: { item: Explanation; onGot?: () => voi
 function ReportQuestion({ question }: { question: Question }) {
   const { api } = useClass();
   return (
-    <button
-      type="button"
-      aria-label={`Report "${question.text}"`}
-      title="Report"
-      onClick={() => void api.reportQuestion(question.id).catch(() => {})}
-      className="-mr-2 grid size-11 shrink-0 place-items-center rounded text-ink-soft hover:text-ink"
-    >
+    <Sure name={`Report "${question.text}"`} yes="Report and hide" onYes={() => api.reportQuestion(question.id)}>
       <Flag aria-hidden className="size-4" />
-    </button>
+    </Sure>
   );
 }
 
 /** More questions from the same minute, or what an explanation left out. */
-function Questions({ title, questions, onEdit }: { title: string; questions: Question[]; onEdit: () => void }) {
+function Questions({ title, questions, onEdit }: { title: string; questions: Question[]; onEdit?: () => void }) {
   const { demo } = useClass();
   if (!questions.length) return null;
   return (
@@ -98,8 +115,8 @@ function Questions({ title, questions, onEdit }: { title: string; questions: Que
       <h2 className="font-bold">{title}</h2>
       <ul>
         {questions.map((q) => (
-          <li key={q.id} className="flex min-h-12 items-center justify-between gap-3 border-b border-line last:border-0">
-            <span className="min-w-0 py-1.5 text-lg leading-snug break-words">{q.text}</span>
+          <li key={q.id} className="flex min-h-12 flex-wrap items-center justify-end gap-x-3 border-b border-line last:border-0">
+            <span className="min-w-0 flex-[1_1_12rem] py-1.5 text-lg leading-snug break-words">{q.text}</span>
             {q.mine ? (
               <button type="button" onClick={onEdit} className={`${small} shrink-0`}>
                 <Pencil aria-hidden className="size-4" />
@@ -153,10 +170,11 @@ export function OneMoment({ id }: { id: string }) {
     );
   }
 
-  const title = headline(moment);
-  const [first, ...rest] = moment.questions.filter((q) => !q.followUp);
+  const first = firstQuestion(moment);
+  const title = first?.text;
+  const rest = moment.questions.filter((q) => !q.followUp && q !== first);
   const followUps = moment.questions.filter((q) => q.followUp);
-  const mineOf = (followUp: boolean) => moment.questions.find((q) => q.mine && Boolean(q.followUp) === followUp)?.text;
+  const myFollowUp = followUps.find((q) => q.mine)?.text;
   const explained = moment.explanations.length > 0;
   const mine = moment.explanations.filter((e) => e.mine);
   const helped = mine.reduce((n, e) => n + e.helped, 0);
@@ -176,20 +194,15 @@ export function OneMoment({ id }: { id: string }) {
   const choose = (status: Status, helpedBy?: string) =>
     attempt(() => api.setStatus(moment.id, status, helpedBy), "Not saved. Check your connection and try again.");
 
-  const board = (moment.photo || moment.board) && (
-    <div className="mt-8">
-      <Board moment={moment} />
-    </div>
-  );
-  const also = <Questions title="Also asked here" questions={rest} onEdit={() => setAsking("first")} />;
+  const also = <Questions title="Also asked here" questions={rest} />;
   const quoted = title ? `: “${title}”` : ` at ${clock(moment.at)}`;
 
   return (
     <Page back={back}>
       <OnePath moment={moment} base={base} />
 
-      <div className="flex min-h-11 items-center justify-between gap-3">
-        <p className="text-ink-soft">
+      <div className="flex min-h-11 flex-wrap items-center justify-end gap-x-3">
+        <p className="min-w-0 flex-[1_1_12rem] text-ink-soft">
           {moment.when && !demo ? `${moment.when}, ` : ""}
           {clock(moment.at)}, {crowd(moment.count, moment.mine)}
         </p>
@@ -239,16 +252,31 @@ export function OneMoment({ id }: { id: string }) {
       {!explained && also}
 
       {moment.mine && (asking === "first" || !title) && (
-        <div className="mt-6">
-          <WordsForm momentId={moment.id} before={mineOf(false)} onDone={() => setAsking(null)} />
+        // Once I start writing, a classmate's question that comes in must not close the form.
+        <div className="mt-6" onFocus={() => setAsking("first")}>
+          <WordsForm
+            momentId={moment.id}
+            before={first?.mine ? first.text : undefined}
+            onDone={() => setAsking(null)}
+            onCancel={title ? () => setAsking(null) : undefined}
+          />
         </div>
       )}
 
-      {/* Once there is an explanation, it matters more than the board. */}
-      {!explained && board}
+      {lost && !explained && first && !first.mine && asking !== "first" && (
+        <div className="mt-6">
+          <button type="button" onClick={() => setAsking("first")} className={plain}>
+            Add what lost you
+          </button>
+          <p className="mt-2 text-ink-soft">Was it something else? Whoever explains sees every question from this minute.</p>
+        </div>
+      )}
+
+      {/* People read the explanation with the board next to it. */}
+      <Board moment={moment} small={explained} />
 
       {explained && (
-        <section className="mt-8">
+        <section className="mt-6">
           <h2 className="text-xl font-bold">
             {moment.explanations.length === 1 ? "The explanation" : `${moment.explanations.length} explanations`}
           </h2>
@@ -303,20 +331,21 @@ export function OneMoment({ id }: { id: string }) {
             <Link href={`${base}/exam`} className="font-semibold text-ink underline underline-offset-4">
               exam list
             </Link>
-            . {mineOf(true) ? "Your question is back on the list of spots to explain." : "Say what's missing and someone can explain the rest."}
+            . {myFollowUp ? "Your question is back on the list of spots to explain." : "Say what's missing and someone can explain the rest."}
           </p>
           <div className="mt-3">
             {asking === "follow-up" ? (
               <WordsForm
                 momentId={moment.id}
                 followUp
-                before={mineOf(true)}
+                before={myFollowUp}
                 label="What is still unclear?"
                 hint="It goes back on the list of spots to explain."
                 onDone={() => setAsking(null)}
+                onCancel={() => setAsking(null)}
               />
             ) : (
-              !mineOf(true) && (
+              !myFollowUp && (
                 <button type="button" onClick={() => setAsking("follow-up")} className={plain}>
                   Say what&rsquo;s still unclear
                 </button>
@@ -383,8 +412,6 @@ export function OneMoment({ id }: { id: string }) {
           {mine.length ? "Explain it another way" : "Explain it in your own words"}
         </button>
       )}
-
-      {explained && board}
 
       {explained && !lost && (
         <div className="mt-8">

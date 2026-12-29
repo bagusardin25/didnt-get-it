@@ -16,11 +16,11 @@ So this app doesn't report to the lecturer. It connects the students who were lo
 
 ## How it works
 
-1. **In class.** One big button. Tap when you stop following, then keep listening. You see how many others got lost in the same minute, never who.
-2. **After class.** Your spots are on one side, spots you could explain on the other. Didn't tap but didn't get it either? Join a spot with one tap.
-3. **One explanation.** Someone who got it explains it in text, a photo, or up to a minute of voice. Everyone who was lost there receives it.
+1. **In class.** One big button. Tap when you stop following, then keep listening. You see how many others got lost in the same minute, never who. A photo of the board or just the slide number helps you remember it later, but neither is needed.
+2. **After class.** Your spots are on one side, spots you could explain on the other. Didn't tap but didn't get it either? Join a spot with one tap. Two people can be lost by different things in the same minute, so each can add their own question.
+3. **One explanation.** Someone who got it explains it in text, a photo, or up to a minute of voice. They see every question and photo from that minute, and everyone who was lost there receives the answer.
 4. **"That helped."** Every person is a stroke, and a stroke turns yellow when that person gets it. Whoever explained sees "5 people got it because of you". Still unclear? Ask again and the spot reopens.
-5. **Before the exam.** Whatever you still don't get is your study list, next to the spots where the class got stuck most.
+5. **Before the exam.** Whatever you still don't get is your study list, next to the spots where the class got stuck most. One button copies it into your own notes.
 
 ### Why someone would explain
 
@@ -80,7 +80,8 @@ node scripts/smoke.mjs <site>              # walk the whole path on a running si
 
 ## Limits
 
-- Grouping uses time, not meaning. Two people can tap in the same minute for different reasons.
+- Grouping uses time, not meaning. Two people can tap in the same minute for different reasons, and one explanation may answer only one of them. The other can say what is still unclear, which reopens the spot.
+- There are no accounts, so a list stays in the browser it was made in. A list made in the browser inside a chat app doesn't show up in Chrome or Safari. The app says so in class and on the exam list.
 - A class has to be opened once with signal before it works without it.
 - A lecture with more than two quiet hours in the middle would show up as two.
 - Notifications are a bonus. In our own runs in fresh Chrome profiles the push service accepted every message, but some didn't show up within 30 seconds. Turning them on for the first time can take a browser over half a minute, so that goes on in the background. iPhone browsers only allow them for apps added to the Home Screen. The start page and the "New" badge don't depend on them.

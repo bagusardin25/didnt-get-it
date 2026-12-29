@@ -13,7 +13,7 @@ import { Share } from "./share";
 
 const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
 const spots = (n: number) => (n === 1 ? "1 spot" : `${n} spots`);
-const canExplain = (m: Moment) => m.questions.length > 0 || Boolean(m.photo);
+const canExplain = (m: Moment) => m.questions.length > 0 || m.photos.length > 0;
 
 /** Every lecture stays open, because the best explanation can come a week later. */
 function Days({ days, shown, onPick }: { days: DayLink[]; shown: string; onPick: (day: string) => void }) {
@@ -65,6 +65,9 @@ function Lists() {
   );
   const explained = others.filter((m) => !m.open);
   const waitingHere = all.filter((m) => m.open).length;
+  const twoColumns = mine.length > 0 && others.length + open.length > 0;
+  // On a laptop, a short list of mine leaves room below it.
+  const besideMine = twoColumns && open.length > all.filter((m) => m.mine).length;
   const read = mine.find((m) => m.status === "lost" && m.explanations.length > 0);
 
   const title = () => {
@@ -120,9 +123,9 @@ function Lists() {
         </p>
       )}
 
-      <div className={mine.length > 0 && others.length + open.length > 0 ? "lg:grid lg:grid-cols-2 lg:gap-12" : "lg:max-w-xl"}>
+      <div className={twoColumns ? "lg:grid lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:gap-x-12" : "lg:max-w-xl"}>
         {(mine.length > 0 || earlier.some((l) => l.moments.some((m) => m.mine))) && (
-          <section className="mt-9">
+          <section className={`mt-9 ${besideMine ? "" : "lg:row-span-2"}`}>
             <h2 className="text-xl font-bold">You didn&rsquo;t get</h2>
             <ul className="mt-3 space-y-3">
               {mine.map((m) => (
@@ -145,31 +148,27 @@ function Lists() {
           </section>
         )}
 
-        {(open.length > 0 || explained.length > 0) && (
-          <div>
-            {open.length > 0 && (
-              <section className="mt-9">
-                <h2 className="text-xl font-bold">Can you explain one?</h2>
-                <p className="mt-1 text-ink-soft">One minute from you reaches everyone who was lost there.</p>
-                <ul className="mt-3 space-y-3">
-                  {open.map((m) => (
-                    <MomentCard key={m.id} moment={m} showDay={!all.some((x) => x.id === m.id)} />
-                  ))}
-                </ul>
-              </section>
-            )}
-            {explained.length > 0 && (
-              <section className="mt-9">
-                <h2 className="text-xl font-bold">Already explained</h2>
-                <p className="mt-1 text-ink-soft">Worth a read if you weren&rsquo;t sure either.</p>
-                <ul className="mt-1">
-                  {explained.map((m) => (
-                    <MomentRow key={m.id} moment={m} />
-                  ))}
-                </ul>
-              </section>
-            )}
-          </div>
+        {open.length > 0 && (
+          <section className={`mt-9 lg:col-start-2 ${besideMine ? "lg:row-span-2" : ""}`}>
+            <h2 className="text-xl font-bold">Can you explain one?</h2>
+            <p className="mt-1 text-ink-soft">One minute from you reaches everyone who was lost there.</p>
+            <ul className="mt-3 space-y-3">
+              {open.map((m) => (
+                <MomentCard key={m.id} moment={m} showDay={!all.some((x) => x.id === m.id)} />
+              ))}
+            </ul>
+          </section>
+        )}
+        {explained.length > 0 && (
+          <section className={`mt-9 ${besideMine ? "" : "lg:col-start-2"}`}>
+            <h2 className="text-xl font-bold">Already explained</h2>
+            <p className="mt-1 text-ink-soft">Worth a read if you weren&rsquo;t sure either.</p>
+            <ul className="mt-1">
+              {explained.map((m) => (
+                <MomentRow key={m.id} moment={m} />
+              ))}
+            </ul>
+          </section>
         )}
       </div>
 

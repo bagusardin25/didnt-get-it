@@ -1,4 +1,4 @@
-import type { ClockMinutes, Moment } from "./types";
+import type { ClockMinutes, Moment, Question } from "./types.ts";
 
 export function clock(minutes: ClockMinutes): string {
   const whole = Math.floor(minutes);
@@ -16,8 +16,13 @@ export function crowd(count: number, mine: boolean): string {
   return `You + ${others} ${others === 1 ? "other" : "others"}`;
 }
 
-/** The first thing someone said about this moment. */
-export const headline = (moment: Moment): string | undefined => moment.questions.find((q) => !q.followUp)?.text;
+/** What lost me, or the first thing a classmate said. Two people can be lost by different things in the same minute. */
+export function firstQuestion(moment: Pick<Moment, "questions">): Question | undefined {
+  const asked = moment.questions.filter((q) => !q.followUp);
+  return asked.find((q) => q.mine) ?? asked[0];
+}
+
+export const headline = (moment: Pick<Moment, "questions">): string | undefined => firstQuestion(moment)?.text;
 
 /** The last thing someone still didn't get after an explanation. */
 export const stillUnclear = (moment: Moment): string | undefined =>
