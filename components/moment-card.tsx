@@ -72,8 +72,12 @@ export function MomentCard({ moment, showDay }: { moment: Moment; showDay?: bool
         </span>
       </span>
       <span
-        className={`mt-4 flex min-h-12 items-center justify-center gap-2 rounded-lg px-4 text-center font-bold ${
-          step.look === "read" ? "bg-marker" : step.look === "give" ? "bg-ink text-paper" : "bg-desk text-ink-soft"
+        className={`mt-4 flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-center font-bold transition-colors ${
+          step.look === "read"
+            ? "bg-marker text-ink group-hover:brightness-95"
+            : step.look === "give"
+              ? "bg-ink text-paper group-hover:bg-board-raised"
+              : "bg-desk text-ink-soft"
         }`}
       >
         {got && <Check aria-hidden className="size-5" strokeWidth={3} />}
@@ -83,13 +87,17 @@ export function MomentCard({ moment, showDay }: { moment: Moment; showDay?: bool
     </>
   );
 
-  const box = "block rounded-xl border-2 border-line bg-paper p-3";
+  const box =
+    "group block rounded-2xl border border-line/90 bg-paper p-4 shadow-[0_2px_10px_-4px_rgba(22,33,28,0.06)] transition-all duration-150";
   return (
     <li>
       {unsent ? (
         <div className={box}>{body}</div>
       ) : (
-        <Link href={`${base}/m/${moment.id}`} className={`${box} hover:border-ink`}>
+        <Link
+          href={`${base}/m/${moment.id}`}
+          className={`${box} hover:border-ink/35 hover:shadow-[0_10px_24px_-12px_rgba(22,33,28,0.16)]`}
+        >
           {body}
         </Link>
       )}
@@ -101,8 +109,11 @@ export function MomentCard({ moment, showDay }: { moment: Moment; showDay?: bool
 export function MomentRow({ moment, showDay }: { moment: Moment; showDay?: boolean }) {
   const { base } = useClass();
   return (
-    <li className="border-b border-line last:border-0">
-      <Link href={`${base}/m/${moment.id}`} className="group flex min-h-16 items-center gap-3 py-3">
+    <li className="border-b border-line/80 last:border-0">
+      <Link
+        href={`${base}/m/${moment.id}`}
+        className="group -mx-2 flex min-h-16 items-center gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-desk/70"
+      >
         <span className="min-w-0 flex-1">
           <span className="block leading-snug font-semibold break-words underline-offset-4 group-hover:underline">
             {headline(moment) ?? (moment.photos.length ? "See the photo" : `Lost at ${clock(moment.at)}`)}

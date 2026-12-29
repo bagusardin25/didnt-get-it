@@ -94,7 +94,7 @@ export function Notify({ why }: { why: string }) {
         type="button"
         disabled={busy !== null}
         onClick={start}
-        className="flex min-h-14 w-full items-center justify-center gap-2 rounded-lg border-2 border-line px-5 text-lg font-bold hover:border-ink disabled:opacity-60"
+        className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl border border-line bg-paper px-5 text-lg font-bold transition-colors hover:border-ink/50 hover:bg-desk/50 disabled:opacity-60"
       >
         <Bell aria-hidden className="size-5" />
         {busy === "asking" ? "Allow it in your browser…" : busy ? "Turning on…" : why}

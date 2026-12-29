@@ -67,8 +67,8 @@ export function YourClasses() {
             <li key={c.code} className="flex items-stretch gap-2">
               <Link
                 href={fresh || now?.waiting ? `/c/${c.code}/after` : `/c/${c.code}`}
-                className={`flex min-h-[4.5rem] min-w-0 flex-1 items-center gap-3 rounded-xl border-2 bg-board-raised px-4 py-3 ${
-                  fresh ? "border-marker" : "border-board-line hover:border-chalk-soft"
+                className={`flex min-h-[4.5rem] min-w-0 flex-1 items-center gap-3 rounded-xl border bg-board-raised px-4 py-3 transition-colors ${
+                  fresh ? "border-marker/90 shadow-[0_0_0_1px_rgba(255,224,61,0.2)]" : "border-board-line hover:border-chalk-soft"
                 }`}
               >
                 <span className="min-w-0 flex-1">
@@ -82,7 +82,7 @@ export function YourClasses() {
                   type="button"
                   onClick={() => savedClasses.forget(c.code)}
                   aria-label={`Remove ${c.name} from this list`}
-                  className="grid w-12 place-items-center rounded-xl border-2 border-board-line hover:border-chalk-soft"
+                  className="grid w-12 place-items-center rounded-xl border border-board-line transition-colors hover:border-chalk-soft hover:bg-board-raised"
                 >
                   <X aria-hidden className="size-5" />
                 </button>

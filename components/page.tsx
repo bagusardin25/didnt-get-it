@@ -20,11 +20,18 @@ function Bar({ back, onBoard }: Pick<Props, "back" | "onBoard">) {
   const quiet = onBoard ? "hover:bg-board-raised" : "hover:bg-desk";
 
   return (
-    <header className={`border-b lg:sticky lg:top-0 lg:z-10 ${onBoard ? "border-board-line bg-board" : "border-line bg-paper"}`}>
+    <header
+      className={`border-b lg:sticky lg:top-0 lg:z-10 lg:backdrop-blur-md ${
+        onBoard ? "border-board-line/80 bg-board/95" : "border-line/80 bg-paper/95"
+      }`}
+    >
       <div className="mx-auto flex min-h-14 max-w-xl items-center justify-between gap-3 px-3 lg:min-h-16 lg:max-w-5xl lg:px-5">
         <div className="flex min-w-0 flex-1 items-center">
           {back && (
-            <Link href={back.href} className={`flex min-h-11 items-center gap-2 rounded-lg px-2 font-semibold lg:hidden ${quiet}`}>
+            <Link
+              href={back.href}
+              className={`flex min-h-11 items-center gap-2 rounded-lg px-2 font-semibold whitespace-nowrap lg:hidden ${quiet}`}
+            >
               <ArrowLeft aria-hidden className="size-5 shrink-0" />
               {back.label}
             </Link>
@@ -45,8 +52,10 @@ function Bar({ back, onBoard }: Pick<Props, "back" | "onBoard">) {
         <div className="flex shrink-0 justify-end lg:flex-1">
           <Link
             href={demo ? "/new" : `${base}/invite`}
-            className={`flex min-h-11 items-center gap-2 rounded-lg border-2 px-3 text-sm font-bold ${
-              onBoard ? "border-board-line hover:border-chalk-soft" : "border-line hover:border-ink"
+            className={`flex min-h-11 items-center gap-2 rounded-xl border px-3.5 text-sm font-bold transition-colors ${
+              onBoard
+                ? "border-board-line bg-board-raised/60 hover:border-chalk-soft hover:bg-board-raised"
+                : "border-line bg-paper hover:border-ink/50 hover:bg-desk/60"
             }`}
           >
             <UserPlus aria-hidden className="size-4" />

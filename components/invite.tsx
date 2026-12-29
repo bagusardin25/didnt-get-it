@@ -1,11 +1,12 @@
 "use client";
 
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Download } from "lucide-react";
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { renderSVG } from "uqr";
 import { useClass, useClassName, useQuery } from "@/lib/class";
 import { useCopy } from "@/lib/copy";
+import { downloadQrSlide } from "@/lib/qr-slide";
 import { LoadError, Loading, Page } from "./page";
 import { Share } from "./share";
 
@@ -17,12 +18,25 @@ export function Invite() {
   const origin = useSyncExternalStore(never, () => window.location.origin, () => "");
   const { data, problem, reload } = useQuery((api) => api.today());
   const [copied, copy] = useCopy();
+  const [slideState, setSlideState] = useState<"idle" | "done" | "error">("idle");
 
   if (problem && !data) return <LoadError problem={problem} onRetry={reload} />;
   if (!data || !origin) return <Loading />;
 
   const link = `${origin}${base}`;
   const others = data.people - 1;
+  const qrSvg = renderSVG(link, { border: 1, blackColor: "#16211c", whiteColor: "#ffffff" });
+
+  async function saveSlide() {
+    setSlideState("idle");
+    try {
+      await downloadQrSlide({ name: name || "Your class", code: code ?? "class", link, qrSvg });
+      setSlideState("done");
+      setTimeout(() => setSlideState("idle"), 2500);
+    } catch {
+      setSlideState("error");
+    }
+  }
 
   return (
     <Page wide>
@@ -52,33 +66,48 @@ export function Invite() {
             />
             <Link
               href={base}
-              className="flex min-h-14 items-center justify-center rounded-lg border-2 border-line px-5 text-lg font-bold hover:border-ink"
+              className="flex min-h-14 items-center justify-center rounded-xl border border-line bg-paper px-5 text-lg font-bold transition-colors hover:border-ink/50 hover:bg-desk/50"
             >
               Go to class
             </Link>
           </div>
         </div>
 
-        <div className="mt-9 rounded-2xl bg-desk p-5 lg:mt-0">
+        <div className="mt-9 rounded-2xl border border-line/85 bg-desk/75 p-5 shadow-[0_2px_12px_-4px_rgba(22,33,28,0.06)] sm:p-6 lg:mt-0">
           <p className="text-center font-bold">Or show this before the lecture starts</p>
           <div
             role="img"
             aria-label={`QR code for ${link}`}
-            className="mx-auto mt-4 w-full max-w-80 rounded-lg bg-paper p-3 lg:max-w-md [&>svg]:h-auto [&>svg]:w-full"
+            className="mx-auto mt-4 w-full max-w-80 rounded-xl bg-paper p-3 shadow-xs lg:max-w-md [&>svg]:h-auto [&>svg]:w-full"
             // The SVG is drawn here from our own link.
-            dangerouslySetInnerHTML={{ __html: renderSVG(link, { border: 1, blackColor: "#16211c", whiteColor: "#ffffff" }) }}
+            dangerouslySetInnerHTML={{ __html: qrSvg }}
           />
           <p className="mt-4 text-center text-ink-soft">
             Class code <strong className="ml-1 text-xl tracking-[0.12em] text-ink select-all">{code}</strong>
           </p>
-          <button
-            type="button"
-            onClick={() => void copy(link)}
-            className="mx-auto mt-2 flex min-h-11 max-w-full items-center justify-center gap-2 rounded px-3 font-semibold underline-offset-4 hover:underline"
-          >
-            {copied ? <Check aria-hidden className="size-5 shrink-0" /> : <Copy aria-hidden className="size-5 shrink-0" />}
-            <span className="min-w-0 break-all">{copied ? "Copied" : link.replace(/^https?:\/\//, "")}</span>
-          </button>
+          <div className="mt-3 flex flex-col items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void copy(link)}
+              className="flex min-h-11 max-w-full items-center justify-center gap-2 rounded-lg px-3 font-semibold underline-offset-4 hover:underline"
+            >
+              {copied ? <Check aria-hidden className="size-5 shrink-0" /> : <Copy aria-hidden className="size-5 shrink-0" />}
+              <span className="min-w-0 break-all">{copied ? "Copied" : link.replace(/^https?:\/\//, "")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void saveSlide()}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-paper px-4 text-sm font-bold text-ink transition-colors hover:border-ink/50 hover:bg-paper"
+            >
+              {slideState === "done" ? <Check aria-hidden className="size-4" /> : <Download aria-hidden className="size-4" />}
+              {slideState === "done" ? "Slide downloaded" : "Download QR slide"}
+            </button>
+            {slideState === "error" && (
+              <p role="alert" className="text-sm font-semibold text-alert">
+                Couldn&rsquo;t save the slide image. You can still screenshot this QR code.
+              </p>
+            )}
+          </div>
         </div>
       </div>
       <p className="mt-6 text-ink-soft">Anyone with this link can join. Nobody sees names, including yours.</p>

@@ -70,7 +70,13 @@ function SavedCard({
   const picture = sending ? photo.preview : moment.myPhoto;
 
   return (
-    <li className={`rounded-xl bg-board-raised p-3 ${newest ? "rise ring-2 ring-marker" : ""}`}>
+    <li
+      className={`rounded-2xl border bg-board-raised p-4 transition-colors ${
+        newest
+          ? "rise border-marker/70 shadow-[0_0_0_1px_rgba(255,224,61,0.2),0_12px_28px_-14px_rgba(0,0,0,0.5)]"
+          : "border-board-line/80"
+      }`}
+    >
       <div className="flex gap-4">
         <button
           type="button"
@@ -236,12 +242,12 @@ export function InClass() {
           <button
             type="button"
             onClick={tap}
-            className={`relative flex w-full touch-manipulation flex-col items-center justify-center overflow-hidden rounded-2xl border-2 border-board-line bg-board-raised px-4 transition-transform duration-100 select-none hover:border-chalk-soft active:scale-[0.985] ${
+            className={`relative flex w-full touch-manipulation flex-col items-center justify-center overflow-hidden rounded-3xl border border-board-line bg-gradient-to-b from-[#25362e] to-board-raised px-5 shadow-[0_18px_40px_-16px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.08)] transition-all duration-150 select-none hover:border-chalk-soft/80 active:translate-y-[2px] active:scale-[0.988] ${
               // What just got saved has to be on screen too.
               mine.length ? "min-h-[24dvh] lg:min-h-[40dvh]" : "min-h-[36dvh] lg:min-h-[52dvh]"
             }`}
           >
-            {says && <span key={says.key} className="swipe absolute inset-0 bg-marker mix-blend-screen" />}
+            {says && <span key={says.key} className="swipe absolute inset-0 bg-marker/25 mix-blend-screen" />}
             <span className="relative text-[clamp(3.2rem,17vw,5.5rem)] leading-none font-extrabold tracking-[-0.045em]">
               I&rsquo;m lost
             </span>
@@ -291,7 +297,7 @@ export function InClass() {
               </ul>
               <Link
                 href={`${base}/after`}
-                className="mt-5 flex min-h-14 items-center justify-center rounded-lg border-2 border-board-line px-5 text-center text-lg font-bold hover:border-chalk-soft"
+                className="mt-5 flex min-h-14 items-center justify-center rounded-xl border border-board-line bg-board-raised/60 px-5 text-center text-lg font-bold transition-colors hover:border-chalk-soft hover:bg-board-raised"
               >
                 Class is over, show me the list
               </Link>

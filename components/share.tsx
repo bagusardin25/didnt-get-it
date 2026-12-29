@@ -36,26 +36,28 @@ export function Share({ text, path, label, strong }: Props) {
     }
   }
 
-  const button = "flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg px-4 font-bold whitespace-nowrap";
+  const button = "flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl px-4 font-bold whitespace-nowrap transition-colors";
   return (
     <div>
       <button
         type="button"
         onClick={share}
         aria-expanded={open}
-        className={`flex min-h-14 w-full items-center justify-center gap-2 rounded-lg px-5 text-lg font-bold ${
-          strong ? "bg-marker hover:brightness-95" : "border-2 border-line hover:border-ink"
+        className={`flex min-h-14 w-full items-center justify-center gap-2 rounded-xl px-5 text-lg font-bold transition-all ${
+          strong
+            ? "bg-marker text-ink shadow-[0_6px_18px_-8px_rgba(22,33,28,0.2)] hover:brightness-95"
+            : "border border-line bg-paper hover:border-ink/50 hover:bg-desk/50"
         }`}
       >
         <Send aria-hidden className="size-5" />
         {label}
       </button>
       {open && (
-        <div className="rise mt-3 rounded-xl bg-desk p-4">
+        <div className="rise mt-3 rounded-2xl border border-line/80 bg-desk/80 p-4">
           <p className="leading-snug break-words whitespace-pre-line select-all">{message()}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {/* The message is on screen, so it can also be copied by hand. */}
-            <button type="button" onClick={() => void copy(message())} className={`${button} bg-ink text-paper`}>
+            <button type="button" onClick={() => void copy(message())} className={`${button} bg-ink text-paper hover:bg-board-raised`}>
               {copied ? <Check aria-hidden className="size-5" /> : <Copy aria-hidden className="size-5" />}
               {copied ? "Copied" : "Copy message"}
             </button>
@@ -63,7 +65,7 @@ export function Share({ text, path, label, strong }: Props) {
               href={`https://wa.me/?text=${encodeURIComponent(message())}`}
               target="_blank"
               rel="noreferrer"
-              className={`${button} border-2 border-line bg-paper hover:border-ink`}
+              className={`${button} border border-line bg-paper hover:border-ink/50`}
             >
               <MessageCircle aria-hidden className="size-5" />
               WhatsApp

@@ -5,6 +5,13 @@ export function clock(minutes: ClockMinutes): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
+/** Formats seconds for a voice explanation, e.g. 0:08 or 1:00. */
+export function durationText(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "0:00";
+  const whole = Math.round(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
 /** "1 person", "12 people" */
 export const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
 
