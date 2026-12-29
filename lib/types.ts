@@ -144,5 +144,6 @@ export interface ClassApi {
   seen(momentId: string): Promise<void>;
   report(explanationId: string): Promise<void>;
   reportQuestion(questionId: string): Promise<void>;
-  subscribe(listener: () => void): () => void;
+  /** After an action, its promise waits until every listener shows the change. */
+  subscribe(listener: () => unknown): () => void;
 }

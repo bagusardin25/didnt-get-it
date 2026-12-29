@@ -1,4 +1,5 @@
 import { newId } from "./id";
+import { Listeners } from "./listeners";
 import type { ClassApi, ClockMinutes, DayView, Explanation, Lecture, Moment, Question } from "./types";
 
 /** Taps within this many minutes of a moment join it. */
@@ -148,7 +149,7 @@ type State = {
 const seed = (): State => ({ moments: structuredClone(SEED), joined: [], thanksSeen: {} });
 
 let state: State | null = null;
-const listeners = new Set<() => void>();
+const listeners = new Listeners();
 
 function read(): State {
   if (state) return state;
@@ -168,12 +169,12 @@ function write(next: State) {
   } catch {
     // Storage is full or blocked. The demo still works until the page closes.
   }
-  listeners.forEach((l) => l());
+  return listeners.tell();
 }
 
 const patch = (match: (m: DemoMoment) => boolean, change: (m: DemoMoment) => Partial<Moment>) => {
   const s = read();
-  write({ ...s, moments: s.moments.map((m) => (match(m) ? { ...m, ...change(m) } : m)) });
+  return write({ ...s, moments: s.moments.map((m) => (match(m) ? { ...m, ...change(m) } : m)) });
 };
 
 const wait = (ms = 220) => new Promise((r) => setTimeout(r, ms));
@@ -320,7 +321,7 @@ export const mockApi: ClassApi = {
 
   async addPhoto(moment, photo) {
     await wait(500);
-    patch(
+    await patch(
       (m) => m.id === moment.id,
       (m) => ({ photos: [photo, ...m.photos.filter((p) => p !== m.myPhoto)], myPhoto: photo }),
     );
@@ -329,12 +330,12 @@ export const mockApi: ClassApi = {
   async join(momentId) {
     const s = read();
     const moment = s.moments.find((m) => m.id === momentId);
-    if (moment && !moment.mine) write(include(s, moment, []));
+    if (moment && !moment.mine) await write(include(s, moment, []));
   },
 
   async undo(moment) {
     const s = read();
-    write({
+    await write({
       ...s,
       joined: s.joined.filter((id) => id !== moment.id),
       moments: s.joined.includes(moment.id)
@@ -368,7 +369,7 @@ export const mockApi: ClassApi = {
 
   async ask(momentId, words, followUp = false) {
     const same = (q: Question) => q.mine && Boolean(q.followUp) === followUp;
-    patch(
+    await patch(
       (m) => m.id === momentId,
       (m) => ({
         questions: m.questions.some(same)
@@ -381,19 +382,19 @@ export const mockApi: ClassApi = {
   async explain(momentId, input) {
     await wait(450);
     const explanation: Explanation = { id: newId(), ...input, mine: true, helped: 0, helpedMe: false };
-    patch((m) => m.id === momentId, (m) => ({ explanations: [...m.explanations, explanation] }));
+    await patch((m) => m.id === momentId, (m) => ({ explanations: [...m.explanations, explanation] }));
     react(momentId, explanation.id);
   },
 
   async removeExplanation(explanationId) {
-    patch(
+    await patch(
       (m) => m.explanations.some((e) => e.id === explanationId),
       (m) => ({ explanations: m.explanations.filter((e) => e.id !== explanationId) }),
     );
   },
 
   async setStatus(momentId, status, helpedBy) {
-    patch(
+    await patch(
       (m) => m.id === momentId,
       (m) => ({
         status,
@@ -411,7 +412,7 @@ export const mockApi: ClassApi = {
     const s = read();
     const moment = s.moments.find((m) => m.id === momentId);
     if (!moment) return;
-    write({
+    await write({
       ...s,
       thanksSeen: { ...s.thanksSeen, [momentId]: thanksFor(moment) },
       moments: s.moments.map((m) => (m === moment ? { ...m, fresh: false } : m)),
@@ -419,14 +420,14 @@ export const mockApi: ClassApi = {
   },
 
   async report(explanationId) {
-    patch(
+    await patch(
       (m) => m.explanations.some((e) => e.id === explanationId),
       (m) => ({ explanations: m.explanations.filter((e) => e.id !== explanationId) }),
     );
   },
 
   async reportQuestion(questionId) {
-    patch(
+    await patch(
       (m) => m.questions.some((q) => q.id === questionId),
       (m) => ({ questions: m.questions.filter((q) => q.id !== questionId) }),
     );

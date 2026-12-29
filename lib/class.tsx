@@ -91,6 +91,7 @@ export function useQuery<T>(query: (api: ClassApi) => Promise<T>, key = "", live
   const [problem, setProblem] = useState<Result<T>["problem"]>(null);
   const latest = useRef(query);
   const turn = useRef(0);
+  const newest = useRef<Promise<void>>(undefined);
 
   useEffect(() => {
     latest.current = query;
@@ -98,10 +99,10 @@ export function useQuery<T>(query: (api: ClassApi) => Promise<T>, key = "", live
 
   const load = useCallback(() => {
     const mine = ++turn.current;
-    latest.current(api).then(
+    const answer: Promise<void> = latest.current(api).then(
       (next) => {
         // An older answer must not replace a newer one.
-        if (mine < turn.current) return;
+        if (mine < turn.current) return newest.current;
         setData(next);
         setProblem(null);
       },
@@ -109,10 +110,12 @@ export function useQuery<T>(query: (api: ClassApi) => Promise<T>, key = "", live
         if (mine === turn.current) setProblem(error instanceof HttpError && error.status === 404 ? "missing" : "offline");
       },
     );
+    newest.current = answer;
+    return answer;
   }, [api]);
 
   useEffect(() => {
-    load();
+    void load();
     return live ? api.subscribe(load) : undefined;
   }, [api, load, key, live]);
 
