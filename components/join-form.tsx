@@ -25,6 +25,9 @@ export function JoinForm() {
       <label htmlFor={id} className="font-bold">
         Got a class code?
       </label>
+      <p id={`${id}-hint`} className="mt-0.5 text-chalk-soft">
+        7 letters and numbers. The whole link works too.
+      </p>
       <div className="mt-2 flex gap-2">
         <input
           id={id}
@@ -37,8 +40,9 @@ export function JoinForm() {
           autoComplete="off"
           spellCheck={false}
           enterKeyHint="go"
-          aria-describedby={`${id}-problem`}
-          className="min-h-12 min-w-0 flex-1 rounded-lg border-2 border-chalk-soft bg-board px-3 text-lg tracking-wide"
+          placeholder="k7m2pxa"
+          aria-describedby={`${id}-hint ${id}-problem`}
+          className="min-h-12 min-w-0 flex-1 rounded-lg border-2 border-chalk-soft bg-board px-3 text-lg tracking-wide placeholder:text-chalk-soft/70"
         />
         <button type="submit" className="min-h-12 rounded-lg border-2 border-chalk-soft px-5 font-bold hover:border-chalk">
           Join

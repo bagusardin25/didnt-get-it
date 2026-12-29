@@ -22,9 +22,38 @@ const small = "flex min-h-11 items-center gap-1.5 rounded px-2 text-sm font-semi
 const plain = "min-h-14 w-full rounded-lg border-2 border-line px-5 text-lg font-bold hover:border-ink";
 const strong = "min-h-14 w-full rounded-lg bg-marker px-5 text-lg font-bold hover:brightness-95";
 
+type SureProps = {
+  children: React.ReactNode;
+  /** For a button that only shows an icon. */
+  name?: string;
+  yes: string;
+  onYes: () => Promise<void>;
+};
+
+/** Asks once more, because a thumb easily hits the wrong button and neither of these can be taken back. */
+function Sure({ children, name, yes, onYes }: SureProps) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <button type="button" aria-label={name} title={name && "Report"} onClick={() => setAsking(true)} className={`${small} shrink-0`}>
+        {children}
+      </button>
+    );
+  }
+  return (
+    <span className="rise flex flex-wrap items-center justify-end">
+      <button type="button" onClick={() => void onYes().catch(() => setAsking(false))} className={`${small} text-alert!`}>
+        {yes}
+      </button>
+      <button type="button" autoFocus onClick={() => setAsking(false)} className={small}>
+        Keep it
+      </button>
+    </span>
+  );
+}
+
 function ExplanationItem({ item, onGot }: { item: Explanation; onGot?: () => void }) {
   const { api } = useClass();
-  const [removing, setRemoving] = useState(false);
   return (
     <li className="rounded-xl bg-desk p-5">
       {item.text && <p className="text-xl leading-relaxed break-words whitespace-pre-line">{item.text}</p>}
@@ -40,27 +69,16 @@ function ExplanationItem({ item, onGot }: { item: Explanation; onGot?: () => voi
           {item.helped > 0 && <strong className="block font-bold text-ink">Helped {people(item.helped)}</strong>}
         </p>
         {item.mine ? (
-          removing ? (
-            <span className="flex flex-wrap items-center justify-end">
-              <button type="button" onClick={() => void api.removeExplanation(item.id).catch(() => {})} className={`${small} text-alert`}>
-                Delete for everyone
-              </button>
-              <button type="button" onClick={() => setRemoving(false)} className={small}>
-                Keep it
-              </button>
-            </span>
-          ) : (
-            <button type="button" onClick={() => setRemoving(true)} className={small}>
-              <Trash2 aria-hidden className="size-4" />
-              Delete
-            </button>
-          )
+          <Sure yes="Delete for everyone" onYes={() => api.removeExplanation(item.id)}>
+            <Trash2 aria-hidden className="size-4" />
+            Delete
+          </Sure>
         ) : (
           !item.simulated && (
-            <button type="button" onClick={() => void api.report(item.id).catch(() => {})} className={small}>
+            <Sure yes="Report and hide" onYes={() => api.report(item.id)}>
               <Flag aria-hidden className="size-4" />
               Report
-            </button>
+            </Sure>
           )
         )}
       </div>
@@ -82,15 +100,9 @@ function ExplanationItem({ item, onGot }: { item: Explanation; onGot?: () => voi
 function ReportQuestion({ question }: { question: Question }) {
   const { api } = useClass();
   return (
-    <button
-      type="button"
-      aria-label={`Report "${question.text}"`}
-      title="Report"
-      onClick={() => void api.reportQuestion(question.id).catch(() => {})}
-      className="-mr-2 grid size-11 shrink-0 place-items-center rounded text-ink-soft hover:text-ink"
-    >
+    <Sure name={`Report "${question.text}"`} yes="Report and hide" onYes={() => api.reportQuestion(question.id)}>
       <Flag aria-hidden className="size-4" />
-    </button>
+    </Sure>
   );
 }
 
@@ -103,8 +115,8 @@ function Questions({ title, questions, onEdit }: { title: string; questions: Que
       <h2 className="font-bold">{title}</h2>
       <ul>
         {questions.map((q) => (
-          <li key={q.id} className="flex min-h-12 items-center justify-between gap-3 border-b border-line last:border-0">
-            <span className="min-w-0 py-1.5 text-lg leading-snug break-words">{q.text}</span>
+          <li key={q.id} className="flex min-h-12 flex-wrap items-center justify-end gap-x-3 border-b border-line last:border-0">
+            <span className="min-w-0 flex-[1_1_12rem] py-1.5 text-lg leading-snug break-words">{q.text}</span>
             {q.mine ? (
               <button type="button" onClick={onEdit} className={`${small} shrink-0`}>
                 <Pencil aria-hidden className="size-4" />
@@ -189,8 +201,8 @@ export function OneMoment({ id }: { id: string }) {
     <Page back={back}>
       <OnePath moment={moment} base={base} />
 
-      <div className="flex min-h-11 items-center justify-between gap-3">
-        <p className="text-ink-soft">
+      <div className="flex min-h-11 flex-wrap items-center justify-end gap-x-3">
+        <p className="min-w-0 flex-[1_1_12rem] text-ink-soft">
           {moment.when && !demo ? `${moment.when}, ` : ""}
           {clock(moment.at)}, {crowd(moment.count, moment.mine)}
         </p>
