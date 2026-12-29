@@ -47,7 +47,9 @@ check("two phones, one moment", one.data.momentId && one.data.momentId === two_.
 
 const moment = one.data.momentId;
 check("add words", (await call("PUT", `/moments/${moment}/words`, ana, { words: "Why zero?" })).status === 200);
+check("a second question in the same minute", (await call("PUT", `/moments/${moment}/words`, ben, { words: "Which slide?" })).status === 200);
 const open = await call("GET", `/classes/${code}/after`, helper);
+check("whoever explains sees both", open.data.waiting?.[0]?.questions?.length === 2);
 check("offered to someone who kept up", open.data.waiting?.[0]?.id === moment, `${open.ms} ms`);
 const explanation = crypto.randomUUID();
 const explained = await call("POST", `/moments/${moment}/explanations`, helper, { id: explanation, text: "Because." });
